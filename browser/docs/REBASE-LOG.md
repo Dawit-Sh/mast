@@ -4,6 +4,37 @@ One entry per release we check or move to. Record what `./mast check-rebase` fou
 build and screenshots found that it didn't (then teach the check, if it can be taught), and how
 long it took. Reports: `docs/rebase/<version>.md`. What is checked: [UPSTREAM.md](UPSTREAM.md).
 
+## 159.0.8154.58: moved 2026-12-13, not built yet
+
+Skipped 158.0.8127.107 (Dec 1; checked clean, [rebase/158.0.8127.107.md](rebase/158.0.8127.107.md)):
+159 reached Stable on Dec 8, and 158 gets no more security fixes.
+**Check** ([rebase/159.0.8154.58.md](rebase/159.0.8154.58.md)): the first run reported 13 of
+118 edits failing, but 10 were network errors fetching base files; a rerun left 3, plus a
+header and a name gone. Fixed:
+- The `mast.desktop` name: 159 moved `GetDesktopName()` from `chrome/common/channel_info_posix.cc`
+  to `base/version_info/nix/version_extra_utils.cc`; the edit moved with it.
+- `kBrowsingTopics` and `kConversionMeasurement` are off by default upstream now: moved from
+  `features_off` to `upstream_already` in `privacy.json`.
+- `browser_window_theme_observer.h` moved into its own folder and GN target (which
+  `browser_window/internal` already depends on): `mast_tab_bar.cc`'s include follows it.
+- `MdTextButton::SetBgColorOverrideDeprecated` is gone: the block bubble's white Block button
+  uses `SetBgColorOverride(ui::ColorVariant)`.
+
+**Review items (24), triaged:** one real: 159 dropped `tab_style.h` from
+`tab_group_underline.cc`, which Mast's tab-group lane still calls (`TabStyle::Get()`); the edit
+now includes it (the target still depends on `//chrome/browser/ui/tabs`). The rest are fine:
+new or dropped includes Mast's code doesn't use, the DOM distiller scheme renamed, Android-only
+features removed, `SetStarred()` gained an animate flag (our edit only picks the star's colour),
+the `else if` after `browser_widget.cc`'s app controller still attaches to it, the location
+bar's focus ring now hides under a painted full WebUI popup (ours is the same ring), the
+optimization guide's key check renamed under our `return false` stub.
+**Network registry** (`tools/traffic_annotation/summary/annotations.xml`, diffed by hand; the
+check doesn't do this yet, BASE-PLAN.md): two new entries, both already off and recorded in
+`privacy.json`'s `upstream_already`: `actor_file_upload_tool` (Gemini tasks; Gemini is off) and
+`context_hub_memory_bank_image_fetch` (`kContextHub` off by default).
+**Look after the build:** tab groups (`tabgroups` screenshots), the block bubble's Block button
+(still white), the tab bar following a site's colour, `mast.desktop` (WM_CLASS) in the dock.
+
 ## 158.0.8127.88, pristine Chromium base: moved 2026-11-28, not built yet
 
 Moved together with the switch from ungoogled-chromium to Mast's own privacy layer

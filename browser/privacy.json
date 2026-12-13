@@ -8,12 +8,6 @@
     {"feature": "kAutofillServerCommunication", "file": "components/autofill/core/common/autofill_debug_features.cc",
      "why": "Sends form structure to Google for field predictions.",
      "brave": "Same: rewrite/components/autofill/core/common/autofill_debug_features.cc.yaml"},
-    {"feature": "kBrowsingTopics", "file": "services/network/public/cpp/features.cc",
-     "why": "Topics API: interest-based ads from browsing history.",
-     "brave": "Same: network::features::kBrowsingTopics in app/feature_defaults_unittest.cc"},
-    {"feature": "kConversionMeasurement", "file": "components/attribution_reporting/features.cc",
-     "why": "Attribution Reporting API: ad conversion measurement.",
-     "brave": "Same: attribution_reporting::features::kConversionMeasurement"},
     {"feature": "kEnforcePrivacySandboxAttestations", "file": "components/privacy_sandbox/privacy_sandbox_features.cc",
      "why": "Downloads the Privacy Sandbox attestation list from Google.",
      "brave": "Same: rewrite/components/privacy_sandbox/privacy_sandbox_features.cc.yaml"},
@@ -125,6 +119,10 @@
     {"what": "Crash report uploads", "why": "CrashReporterClient::GetUploadUrl() is empty unless the build is Google Chrome branded and official."},
     {"what": "RLZ (Windows, macOS)", "why": "enable_rlz is only true for Google Chrome branded builds."},
     {"what": "New tab page modules and the One Google bar", "why": "Mast's own new tab page replaces Chromium's."},
-    {"what": "Sync", "why": "Needs Google API keys and sign-in, both off."}
+    {"what": "Sync", "why": "Needs Google API keys and sign-in, both off."},
+    {"what": "Topics API (kBrowsingTopics)", "why": "Off by default upstream since Chromium 159; services/network/public/cpp/features.cc."},
+    {"what": "Attribution Reporting API (kConversionMeasurement)", "why": "Off by default upstream since Chromium 159; components/attribution_reporting/features.cc."},
+    {"what": "Gemini's file uploads (actor_file_upload_tool, new in 159)", "why": "Only runs inside a Gemini in Chrome task; Gemini is off (glic_enabling.cc stub above)."},
+    {"what": "Context Hub's Memory Bank image fetches (new in 159's network registry)", "why": "kContextHub is off by default (chrome/browser/context_hub/features.cc), and it only fetches images the user saved."}
   ]
 }

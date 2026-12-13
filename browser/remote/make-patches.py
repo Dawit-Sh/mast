@@ -856,7 +856,9 @@ edit(R, "chrome/browser/ui/views/tabs/tab_group_underline.cc", lambda t: once(on
     '  // every click on its tabs.\n'
     '  if (mast::IsOneRowWindow()) {\n    SetCanProcessEventsWithinSubtree(false);\n  }\n}\n'),
     '#include "chrome/browser/ui/views/tabs/tab_group_views.h"\n',
-    '#include "chrome/browser/ui/views/tabs/tab_group_views.h"\n#include "mast/common/mast_features.h"\n\n#include <algorithm>\n'),
+    '#include "chrome/browser/ui/views/tabs/tab_group_views.h"\n'
+    '#include "chrome/browser/ui/tabs/tab_style.h"  // Mast: the lane (159 dropped it)\n'
+    '#include "mast/common/mast_features.h"\n\n#include <algorithm>\n'),
     'void TabGroupUnderline::OnPaint(gfx::Canvas* canvas) {\n',
     'void TabGroupUnderline::OnPaint(gfx::Canvas* canvas) {\n'
     '  if (mast::IsOneRowWindow()) {\n'
@@ -1071,7 +1073,8 @@ edit(B, "chrome/app/generated_resources.grd", lambda t: once(t,
     '        Search\n      </message>\n      <if expr="not use_titlecase">'))
 
 # Linux identity: desktop file (and so WM_CLASS) is "mast".
-edit(B, "chrome/common/channel_info_posix.cc", lambda t: once(t,
+# (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.)
+edit(B, "base/version_info/nix/version_extra_utils.cc", lambda t: once(t,
     'return "chromium-browser.desktop";', 'return "mast.desktop";'))
 edit(B, "chrome/common/chrome_paths_linux.cc", lambda t: once(t,
     'std::string data_dir_basename = "chromium";', 'std::string data_dir_basename = "mast";'))
