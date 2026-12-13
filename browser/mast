@@ -346,6 +346,18 @@ cmd_fetch() {
 	mkdir -p "$ROOT/dist/mast"
 	tar --zstd -xf "$ROOT/dist/mast-linux.tar.zst" -C "$ROOT/dist/mast"
 	log "browser in dist/mast (Chromium $(cat "$ROOT/dist/VERSION")). Run: ./mast run"
+	# ./mast collect: the screenshots, packed by serve.sh (.complete marks a whole set).
+	if [[ -n ${SHOTS_DIR:-} ]]; then
+		log "downloading screenshots"
+		if curl -fsS --retry 5 --retry-all-errors --speed-limit 1024 --speed-time 60 \
+			-o "$SHOTS_DIR/.shots.tar" "$url/$token/shots.tar" &&
+			tar -xf "$SHOTS_DIR/.shots.tar" -C "$SHOTS_DIR"; then
+			touch "$SHOTS_DIR/.complete"
+		else
+			log "the screenshots didn't come through the tunnel; trying SSH"
+		fi
+		rm -f "$SHOTS_DIR/.shots.tar"
+	fi
 }
 
 # The builder regenerates Mast's patches against the de-Googled base; keep the repo's copy current.
@@ -387,12 +399,17 @@ cmd_collect() {
 	rssh "cd ~/mast; tail -5 unattended.log; for s in build shots deadline; do [ -f \$s.status ] && echo \"\$s: \$(cat \$s.status)\"; done; true"
 	if [[ $(rssh "cat ~/mast/build.status 2>/dev/null") == 0 ]]; then
 		pull_patches
-		cmd_fetch
 		local dir
 		dir="$ROOT/shots/$(date +%m%d-%H%M%S)"
 		mkdir -p "$dir"
-		rsync -az --timeout=120 -e "ssh ${SSH_OPTS[*]}" --include="*.jpg" --include="*.json" --include="*.txt" --exclude="*" "root@$HOST:mast/shots/" "$dir/" &&
-			ln -sfn "$dir" "$ROOT/shots/latest" && log "screenshots in ${dir#"$ROOT/"}"
+		# The screenshots come with the browser, through the tunnel (SSH from Hetzner
+		# crawled and dropped: 2026-12-13); SSH only if that failed.
+		SHOTS_DIR=$dir cmd_fetch
+		if [[ ! -e $dir/.complete ]]; then
+			rsync -az --timeout=120 -e "ssh ${SSH_OPTS[*]}" --include="*.jpg" --include="*.json" --include="*.txt" --exclude="*" "root@$HOST:mast/shots/" "$dir/" &&
+				touch "$dir/.complete"
+		fi
+		[[ -e $dir/.complete ]] && ln -sfn "$dir" "$ROOT/shots/latest" && log "screenshots in ${dir#"$ROOT/"}"
 	else
 		rsync -az --timeout=120 -e "ssh ${SSH_OPTS[*]}" "root@$HOST:mast/build.log" "$STATE/unattended-build.log" || true
 		log "the build failed; its log is in .state/unattended-build.log (builder still up: fix, then ./mast build, or ./mast down --keep)"

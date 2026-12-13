@@ -21,6 +21,11 @@ fi
 mkdir -p "/root/serve/$token"
 ln -s /root/mast/dist/mast-linux.tar.zst /root/mast/dist/VERSION "/root/serve/$token/"
 sha256sum /root/mast/dist/mast-linux.tar.zst | cut -d' ' -f1 > "/root/serve/$token/sha256"
+# The screenshots too (./mast collect), as one plain tar: JPEGs don't compress.
+if [ -d /root/mast/shots ]; then
+	(cd /root/mast/shots && find . -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.json' -o -name '*.txt' \) -print0 |
+		tar --null -cf "/root/serve/$token/shots.tar" -T -) || true
+fi
 # setsid -f: each runs in its own session and is not our child, so this script
 # (and the ssh that started it) returns right away.
 setsid -f python3 -m http.server 8765 --bind 127.0.0.1 --directory /root/serve \
