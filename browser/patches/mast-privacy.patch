@@ -1,7 +1,7 @@
 diff -ruN a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -1192,6 +1192,13 @@
+@@ -1208,6 +1208,13 @@
  }
  
  std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
@@ -30,7 +30,7 @@ diff -ruN a/chrome/browser/domain_reliability/service_factory.cc b/chrome/browse
 diff -ruN a/chrome/browser/glic/public/glic_enabling.cc b/chrome/browser/glic/public/glic_enabling.cc
 --- a/chrome/browser/glic/public/glic_enabling.cc
 +++ b/chrome/browser/glic/public/glic_enabling.cc
-@@ -831,6 +831,8 @@
+@@ -937,6 +937,8 @@
  }
  
  bool GlicGlobalEnabling::IsEnabledByGlobalCriteria() const {
@@ -42,7 +42,7 @@ diff -ruN a/chrome/browser/glic/public/glic_enabling.cc b/chrome/browser/glic/pu
 diff -ruN a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
-@@ -2604,6 +2604,9 @@
+@@ -2667,6 +2667,9 @@
    ash::RegisterUserProfilePrefs(registry, locale);
    ash::TokenHandleStore::RegisterPrefs(registry);
  #endif
@@ -67,26 +67,15 @@ diff -ruN a/chrome/browser/preloading/preloading_prefs.cc b/chrome/browser/prelo
 diff -ruN a/chrome/common/chrome_features.cc b/chrome/common/chrome_features.cc
 --- a/chrome/common/chrome_features.cc
 +++ b/chrome/common/chrome_features.cc
-@@ -173,7 +173,7 @@
+@@ -181,7 +181,7 @@
  #endif
  
  // Controls the enablement of structured metrics on Windows, Linux, and Mac.
 -BASE_FEATURE(kChromeStructuredMetrics, base::FEATURE_ENABLED_BY_DEFAULT);
 +BASE_FEATURE(kChromeStructuredMetrics, base::FEATURE_DISABLED_BY_DEFAULT /* Mast: privacy.json */);
  
- #if BUILDFLAG(IS_MAC)
- // Defers Cocoa spellchecker initialization to a post-startup idle task on
-diff -ruN a/components/attribution_reporting/features.cc b/components/attribution_reporting/features.cc
---- a/components/attribution_reporting/features.cc
-+++ b/components/attribution_reporting/features.cc
-@@ -9,6 +9,6 @@
- namespace attribution_reporting::features {
- 
- // Controls whether the Conversion Measurement API infrastructure is enabled.
--BASE_FEATURE(kConversionMeasurement, base::FEATURE_ENABLED_BY_DEFAULT);
-+BASE_FEATURE(kConversionMeasurement, base::FEATURE_DISABLED_BY_DEFAULT /* Mast: privacy.json */);
- 
- }  // namespace attribution_reporting::features
+ #if !BUILDFLAG(IS_ANDROID)
+ // Enables the chrome://craft page.
 diff -ruN a/components/autofill/core/common/autofill_debug_features.cc b/components/autofill/core/common/autofill_debug_features.cc
 --- a/components/autofill/core/common/autofill_debug_features.cc
 +++ b/components/autofill/core/common/autofill_debug_features.cc
@@ -102,7 +91,7 @@ diff -ruN a/components/autofill/core/common/autofill_debug_features.cc b/compone
 diff -ruN a/components/gcm_driver/gcm_driver_desktop.cc b/components/gcm_driver/gcm_driver_desktop.cc
 --- a/components/gcm_driver/gcm_driver_desktop.cc
 +++ b/components/gcm_driver/gcm_driver_desktop.cc
-@@ -1093,6 +1093,8 @@
+@@ -1002,6 +1002,8 @@
  
  GCMClient::Result GCMDriverDesktop::EnsureStarted(
      GCMClient::StartMode start_mode) {
@@ -110,7 +99,7 @@ diff -ruN a/components/gcm_driver/gcm_driver_desktop.cc b/components/gcm_driver/
 +  return GCMClient::GCM_DISABLED;
    DCHECK(ui_thread_->RunsTasksInCurrentSequence());
  
-   if (gcm_started_)
+   if (gcm_started_) {
 diff -ruN a/components/lens/lens_features.cc b/components/lens/lens_features.cc
 --- a/components/lens/lens_features.cc
 +++ b/components/lens/lens_features.cc
@@ -174,7 +163,7 @@ diff -ruN a/components/omnibox/browser/aim_eligibility_service_features.cc b/com
 diff -ruN a/components/optimization_guide/core/optimization_guide_features.cc b/components/optimization_guide/core/optimization_guide_features.cc
 --- a/components/optimization_guide/core/optimization_guide_features.cc
 +++ b/components/optimization_guide/core/optimization_guide_features.cc
-@@ -57,7 +57,7 @@
+@@ -47,7 +47,7 @@
  
  // Enables the syncing of the Optimization Hints component, which provides
  // hints for what optimizations can be applied on a page load.
@@ -183,7 +172,7 @@ diff -ruN a/components/optimization_guide/core/optimization_guide_features.cc b/
  
  // Enables the prediction of optimization targets.
  BASE_FEATURE(kOptimizationTargetPrediction, base::FEATURE_ENABLED_BY_DEFAULT);
-@@ -84,7 +84,7 @@
+@@ -74,7 +74,7 @@
  // Service.
  BASE_FEATURE(kOptimizationGuideFetchingForSRP,
               "OptimizationHintsFetchingSRP",
@@ -192,7 +181,7 @@ diff -ruN a/components/optimization_guide/core/optimization_guide_features.cc b/
  
  // Kill switch for disabling model quality logging.
  BASE_FEATURE(kModelQualityLogging, base::FEATURE_ENABLED_BY_DEFAULT);
-@@ -98,7 +98,7 @@
+@@ -88,7 +88,7 @@
  
  // Whether to enable model execution.
  BASE_FEATURE(kOptimizationGuideModelExecution,
@@ -228,7 +217,7 @@ diff -ruN a/components/privacy_sandbox/privacy_sandbox_features.cc b/components/
 diff -ruN a/components/safe_browsing/core/common/features.cc b/components/safe_browsing/core/common/features.cc
 --- a/components/safe_browsing/core/common/features.cc
 +++ b/components/safe_browsing/core/common/features.cc
-@@ -518,7 +518,7 @@
+@@ -546,7 +546,7 @@
  BASE_FEATURE(kSafeBrowsingDeleteUnusedStores, base::FEATURE_ENABLED_BY_DEFAULT);
  
  BASE_FEATURE(kSafeBrowsingNoProtectionSuppressWarnings,
@@ -264,7 +253,7 @@ diff -ruN a/components/translate/core/browser/translate_ranker_impl.cc b/compone
 diff -ruN a/components/variations/service/variations_service.cc b/components/variations/service/variations_service.cc
 --- a/components/variations/service/variations_service.cc
 +++ b/components/variations/service/variations_service.cc
-@@ -732,6 +732,8 @@
+@@ -740,6 +740,8 @@
  }
  
  void VariationsService::DoActualFetch() {
@@ -276,7 +265,7 @@ diff -ruN a/components/variations/service/variations_service.cc b/components/var
 diff -ruN a/components/variations/variations_ids_provider.cc b/components/variations/variations_ids_provider.cc
 --- a/components/variations/variations_ids_provider.cc
 +++ b/components/variations/variations_ids_provider.cc
-@@ -82,6 +82,8 @@
+@@ -94,6 +94,8 @@
  
  variations::mojom::VariationsHeadersPtr
  VariationsIdsProvider::GetClientDataHeaders(bool is_signed_in) {
@@ -285,15 +274,3 @@ diff -ruN a/components/variations/variations_ids_provider.cc b/components/variat
    if (mode_ == Mode::kIgnoreSignedInState) {
      is_signed_in = true;
    } else if (mode_ == Mode::kDontSendSignedInVariations) {
-diff -ruN a/services/network/public/cpp/features.cc b/services/network/public/cpp/features.cc
---- a/services/network/public/cpp/features.cc
-+++ b/services/network/public/cpp/features.cc
-@@ -413,7 +413,7 @@
- 
- // https://github.com/patcg-individual-drafts/topics
- // Kill switch for the Topics API.
--BASE_FEATURE(kBrowsingTopics, base::FEATURE_ENABLED_BY_DEFAULT);
-+BASE_FEATURE(kBrowsingTopics, base::FEATURE_DISABLED_BY_DEFAULT /* Mast: privacy.json */);
- 
- 
- BASE_FEATURE(kIncreaseCookieAccessCacheSize, base::FEATURE_ENABLED_BY_DEFAULT);

@@ -1,7 +1,19 @@
+diff -ruN a/base/version_info/nix/version_extra_utils.cc b/base/version_info/nix/version_extra_utils.cc
+--- a/base/version_info/nix/version_extra_utils.cc
++++ b/base/version_info/nix/version_extra_utils.cc
+@@ -116,7 +116,7 @@
+   if (!name.empty()) {
+     return name;
+   }
+-  return "chromium-browser.desktop";
++  return "mast.desktop";
+ #endif
+ }
+ 
 diff -ruN a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -7431,7 +7431,7 @@
+@@ -7128,7 +7128,7 @@
  
        <!-- Omnibox -->
        <message name="IDS_OMNIBOX_PLACEHOLDER_TEXT" desc="The text displayed in the Omnibox when it is empty and unfocused.">
@@ -23,30 +35,18 @@ diff -ruN a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/start
      if (infobars::IsInfoBarMigrated(
              infobars::InfoBarDelegate::GOOGLE_API_KEYS_INFOBAR_DELEGATE)) {
        if (auto* manager =
-diff -ruN a/chrome/common/channel_info_posix.cc b/chrome/common/channel_info_posix.cc
---- a/chrome/common/channel_info_posix.cc
-+++ b/chrome/common/channel_info_posix.cc
-@@ -148,7 +148,7 @@
-   if (name.has_value() && !name.value().empty()) {
-     return name.value();
-   }
--  return "chromium-browser.desktop";
-+  return "mast.desktop";
- #endif
- }
- #endif  // BUILDFLAG(IS_LINUX)
 diff -ruN a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_linux.cc
 --- a/chrome/common/chrome_paths_linux.cc
 +++ b/chrome/common/chrome_paths_linux.cc
-@@ -95,7 +95,7 @@
+@@ -96,7 +96,7 @@
  #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
    std::string data_dir_basename = "google-chrome";
  #else
 -  std::string data_dir_basename = "chromium";
 +  std::string data_dir_basename = "mast";
  #endif
+   // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
    *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());
-   return true;
 diff -ruN a/ui/webui/resources/cr_elements/icons.html.ts b/ui/webui/resources/cr_elements/icons.html.ts
 --- a/ui/webui/resources/cr_elements/icons.html.ts
 +++ b/ui/webui/resources/cr_elements/icons.html.ts

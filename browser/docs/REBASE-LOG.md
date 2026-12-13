@@ -4,7 +4,7 @@ One entry per release we check or move to. Record what `./mast check-rebase` fou
 build and screenshots found that it didn't (then teach the check, if it can be taught), and how
 long it took. Reports: `docs/rebase/<version>.md`. What is checked: [UPSTREAM.md](UPSTREAM.md).
 
-## 159.0.8154.58: moved 2026-12-13, not built yet
+## 159.0.8154.58: moved and built 2026-12-13
 
 Skipped 158.0.8127.107 (Dec 1; checked clean, [rebase/158.0.8127.107.md](rebase/158.0.8127.107.md)):
 159 reached Stable on Dec 8, and 158 gets no more security fixes.
@@ -34,6 +34,17 @@ check doesn't do this yet, BASE-PLAN.md): two new entries, both already off and 
 `context_hub_memory_bank_image_fetch` (`kContextHub` off by default).
 **Look after the build:** tab groups (`tabgroups` screenshots), the block bubble's Block button
 (still white), the tab bar following a site's colour, `mast.desktop` (WM_CLASS) in the dock.
+
+**Build:** unattended, twice. The first stopped after 12 min on the only thing the check
+missed: 159 lets only classes named in `ConfirmInfoBarCreationAllowlist` create a confirm
+infobar, so `CreateConfirmInfoBar()` in `mast_widevine.cc` and `mast_update_check.cc` no longer
+compiled. Both now go through `mast::MastInfoBar` (`mast_infobar.h`), which make-patches.py adds
+to that allowlist. (The check could catch this: a call to a function whose parameter list
+changed in a header we include.) The second run: compile about 1 h 40 min, all screenshot areas
+and the network audit passed (`build: 0, shots: 0`), about $0.75 for both runs. The builder's
+regenerated patches matched the repo byte for byte. 71 of 81 screenshots came back before the
+SSH download dropped (missing: Widevine, the audit's `network.txt`); tab groups, the tab bar
+following GitHub, page info and the blocked pages look as on 158.
 
 ## 158.0.8127.88, pristine Chromium base: moved 2026-11-28, not built yet
 
