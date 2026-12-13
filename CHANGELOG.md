@@ -6,6 +6,8 @@ release's version (docs/RELEASING.md).
 
 ## Unreleased
 
+- The blocklist panel on the new tab is glass now, like the saved-site circles: your picture shows through it, blurred, and the boxes inside are lighter washes instead of darker greys. It is as tall as what's in it, with no empty strip under the Block row.
+
 ## 0.1.2 (Chromium 159.0.8154.58)
 
 - Mast is now built on Chromium 159.0.8154.58, with its security fixes.
