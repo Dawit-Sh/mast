@@ -749,6 +749,17 @@ edit(R, "chrome/browser/ui/views/webid/account_selection_bubble_view.cc", lambda
     '    }\n  }\n'))
 edit(R, "chrome/browser/ui/views/webid/BUILD.gn", lambda t: add_dep(t, 'source_set("webid") {', "//mast/common"))
 
+# Mast's yes/no bars (Widevine on request, the update check). Chromium 159 lets only the
+# classes this allowlist names create a confirm infobar; mast/browser/ui/mast_infobar.h is
+# Mast's one, listed with Chromium's own not-yet-migrated bars.
+edit(R, "chrome/browser/infobars/confirm_infobar_creation_allowlist.h", lambda t: once(once(t,
+    'class ConfirmInfoBarCreationAllowlist {\n',
+    'namespace mast {\nclass MastInfoBar;\n}  // namespace mast\n\n'
+    'class ConfirmInfoBarCreationAllowlist {\n'),
+    '  // Burndown List (Remaining Legacy Desktop Delegates):\n',
+    '  // Burndown List (Remaining Legacy Desktop Delegates):\n'
+    '  friend class mast::MastInfoBar;  // Mast\n'))
+
 # The toolbar's one-row arrangement, once the window and its toolbar exist (the
 # embedder hook Chromium leaves for forks).
 edit(R, "chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc", lambda t: once(once(t,
@@ -762,7 +773,8 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_tab_bar.cc",\n      "//mast/browser/ui/mast_tab_bar.h",\n'
     '      "//mast/browser/ui/mast_shortcuts.cc",\n      "//mast/browser/ui/mast_shortcuts.h",\n'
     '      "//mast/browser/ui/mast_widevine.cc",\n      "//mast/browser/ui/mast_widevine.h",\n'
-    '      "//mast/browser/ui/mast_update_check.cc",\n      "//mast/browser/ui/mast_update_check.h",\n'),
+    '      "//mast/browser/ui/mast_update_check.cc",\n      "//mast/browser/ui/mast_update_check.h",\n'
+    '      "//mast/browser/ui/mast_infobar.h",\n'),
     'source_set("internal") {', "//mast/common"),
     'source_set("internal") {', "//components/prefs"),
     'source_set("internal") {', "//content/public/browser"),

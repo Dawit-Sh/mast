@@ -15,7 +15,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/browser/infobars/confirm_infobar_creator.h"
+#include "mast/browser/ui/mast_infobar.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "chrome/common/chrome_paths.h"
 #include "components/infobars/content/content_infobar_manager.h"
@@ -130,7 +130,7 @@ void ShowInfoBar(content::WebContents* contents, Bar::Kind kind) {
   }
   // A new message replaces Mast's one before it in this tab.
   manager->AddInfoBar(
-      CreateConfirmInfoBar(std::make_unique<Bar>(kind, contents->GetWeakPtr())),
+      MastInfoBar::Create(std::make_unique<Bar>(kind, contents->GetWeakPtr())),
       /*replace_existing=*/true);
 }
 

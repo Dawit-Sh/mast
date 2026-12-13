@@ -26,7 +26,7 @@
 #include "base/values.h"
 #include "base/version.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/browser/infobars/confirm_infobar_creator.h"
+#include "mast/browser/ui/mast_infobar.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "components/infobars/content/content_infobar_manager.h"
@@ -230,7 +230,7 @@ class Checker {
                               tab->GetContents())
                         : nullptr;
     if (manager) {
-      manager->AddInfoBar(CreateConfirmInfoBar(std::make_unique<Bar>(*latest)),
+      manager->AddInfoBar(MastInfoBar::Create(std::make_unique<Bar>(*latest)),
                           /*replace_existing=*/true);
     }
   }

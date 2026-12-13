@@ -6,14 +6,14 @@ and re-run. `./mast check-rebase <version>` checks all of this against another r
 
 | | |
 |---|---|
-| Edits to upstream files | 116 (in 104 files) |
+| Edits to upstream files | 117 (in 105 files) |
 | `mast-hooks.patch` | 42 edits |
 | `mast-theme.patch` | 19 edits |
-| `mast-onerow.patch` | 28 edits |
+| `mast-onerow.patch` | 29 edits |
 | `mast-branding.patch` | 5 edits |
 | `mast-privacy.patch` | 21 edits |
 | `mast-webstore.patch` | 1 edits |
-| Chromium headers included by `src/mast` | 198 |
+| Chromium headers included by `src/mast` | 199 |
 | Upstream methods overridden | 53 |
 | Upstream GN deps | 30 |
 | ungoogled patches dropped / added | 1 / 1 |
@@ -90,9 +90,9 @@ patch run fails. "Why" is the comment above the edit.
 | `ui/gfx/platform_font_skia.cc` | [609](../remote/make-patches.py#L609) | theme | Inter for the native UI too. "Inter Variable" is the name of the variable fonts Mast ships beside the browser (fonts/, remote/build.sh): every weight in 1.8 MB, where the static set named "Inter" is 13 MB. |
 | `ui/gfx/linux/fontconfig_util.cc` | [615](../remote/make-patches.py#L615) | theme | ...and the fonts themselves: mast-fonts/ beside the browser joins the system's fonts when fontconfig starts (as ChromeOS adds Google Sans here), so Inter shows on systems that don't have it installed, in the UI and in pages alike. |
 | `chrome/browser/ui/tabs/tab_style.cc` | [633](../remote/make-patches.py#L633) | theme | Tabs: 8px top corners and a small foot (4px) instead of Chrome's swoop. The foot stays above the separator width so the tab-overlap maths stays positive. |
-| `chrome/browser/ui/views/location_bar/location_bar_view.cc` | [919](../remote/make-patches.py#L919) | one row | On Customize's image the address field is translucent (mast_chrome_color_mixer.cc). Its textfield copies the field's colour as its own background, which would paint a darker rectangle inside the pill; with a translucent field it paints none. |
-| `ui/color/color_provider_manager.cc` | [1031](../remote/make-patches.py#L1031) | one row | Each website colour gets its own ColorProvider, and Chromium keeps every provider it builds. Keep the 24 newest Mast row colours; older ones go once no window shows them. |
-| `ui/color/BUILD.gn` | [1051](../remote/make-patches.py#L1051) | one row | Each website colour gets its own ColorProvider, and Chromium keeps every provider it builds. Keep the 24 newest Mast row colours; older ones go once no window shows them. |
+| `chrome/browser/ui/views/location_bar/location_bar_view.cc` | [931](../remote/make-patches.py#L931) | one row | On Customize's image the address field is translucent (mast_chrome_color_mixer.cc). Its textfield copies the field's colour as its own background, which would paint a darker rectangle inside the pill; with a translucent field it paints none. |
+| `ui/color/color_provider_manager.cc` | [1043](../remote/make-patches.py#L1043) | one row | Each website colour gets its own ColorProvider, and Chromium keeps every provider it builds. Keep the 24 newest Mast row colours; older ones go once no window shows them. |
+| `ui/color/BUILD.gn` | [1063](../remote/make-patches.py#L1063) | one row | Each website colour gets its own ColorProvider, and Chromium keeps every provider it builds. Keep the 24 newest Mast row colours; older ones go once no window shows them. |
 
 ### mast-onerow.patch
 
@@ -106,68 +106,69 @@ patch run fails. "Why" is the comment above the edit.
 | `chrome/browser/ui/views/omnibox/BUILD.gn` | [715](../remote/make-patches.py#L715) | one row | The suggestion list opens wider than the narrow address bar, growing left. |
 | `chrome/browser/ui/views/webid/account_selection_bubble_view.cc` | [721](../remote/make-patches.py#L721) | one row | Google's "Continue as ..." sign-in box (FedCM) stops left of the address bar. Chromium puts it at the top right of the page, which in one row is under the address bar, where boxes from the bar open too: a site's permission prompt landed on top of it and lost every click (Esc still worked). Only when it fits; a too-narrow window keeps upstream's place. |
 | `chrome/browser/ui/views/webid/BUILD.gn` | [750](../remote/make-patches.py#L750) | one row | Google's "Continue as ..." sign-in box (FedCM) stops left of the address bar. Chromium puts it at the top right of the page, which in one row is under the address bar, where boxes from the bar open too: a site's permission prompt landed on top of it and lost every click (Esc still worked). Only when it fits; a too-narrow window keeps upstream's place. |
-| `chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc` | [754](../remote/make-patches.py#L754) | one row | The toolbar's one-row arrangement, once the window and its toolbar exist (the embedder hook Chromium leaves for forks). |
-| `chrome/browser/ui/browser_window/internal/BUILD.gn` | [759](../remote/make-patches.py#L759) | one row | The toolbar's one-row arrangement, once the window and its toolbar exist (the embedder hook Chromium leaves for forks). |
-| `chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc` | [779](../remote/make-patches.py#L779) | one row | No dividers between tabs in the one-row window: tabs are pills with space between them. (Chromium paints dividers with SkColorSetA(colour, opacity), which overrides the colour's alpha, so a transparent divider colour came out as an opaque black line on a picture.) |
-| `chrome/browser/ui/tabs/tab_favicon_theming.cc` | [788](../remote/make-patches.py#L788) | one row | Browser pages' tab icons (the new tab's sails, Settings' gear...) are one colour in the one-row window: the tabs' text colour, so they read on any palette or picture, light or dark. Chromium only recolours them when their contrast looks low, and it measures that against the pill colour as if it were opaque. Sites' own favicons are untouched. |
-| `chrome/browser/ui/tabs/BUILD.gn` | [801](../remote/make-patches.py#L801) | one row | Browser pages' tab icons (the new tab's sails, Settings' gear...) are one colour in the one-row window: the tabs' text colour, so they read on any palette or picture, light or dark. Chromium only recolours them when their contrast looks low, and it measures that against the pill colour as if it were opaque. Sites' own favicons are untouched. |
-| `chrome/browser/ui/views/tabs/tab_group_header.cc` | [807](../remote/make-patches.py#L807) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
-| `chrome/browser/ui/views/tabs/tab_group_underline.cc` | [850](../remote/make-patches.py#L850) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
-| `chrome/browser/ui/views/tabs/z_orderable_tab_container_element.cc` | [893](../remote/make-patches.py#L893) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
-| `chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc` | [900](../remote/make-patches.py#L900) | one row | No group-coloured outline around a grouped tab's pill (the lane shows the group). |
-| `chrome/browser/ui/views/tabs/BUILD.gn` | [905](../remote/make-patches.py#L905) | one row | No group-coloured outline around a grouped tab's pill (the lane shows the group). |
-| `chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc` | [910](../remote/make-patches.py#L910) | one row | No 1px line between the tab row and the page: in the one-row window the page meets the row directly (with a wallpaper the line cut the picture in two). |
-| `chrome/browser/ui/views/frame/browser_frame_view.cc` | [930](../remote/make-patches.py#L930) | one row | Customize's image behind the tab row (mast/browser/ui/mast_wallpaper.h). The two places Chromium paints a theme's frame image: the frame view's GetFrameImage() (every platform's frame tiles it behind the tabs and window buttons) and ThemedBackground (the toolbar, which is in the row in the one-row window). Both align it to the same origin. |
-| `chrome/browser/ui/views/frame/contents_web_view.cc` | [941](../remote/make-patches.py#L941) | one row | Behind a new tab page (mast_wallpaper.h, WallpaperBehindPage): the page area is transparent there, and its container paints the whole picture under it, so a new tab shows the picture at once instead of black until the page has painted. |
-| `chrome/browser/ui/views/frame/contents_web_view.h` | [977](../remote/make-patches.py#L977) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
-| `chrome/browser/ui/views/frame/contents_web_view.cc` | [981](../remote/make-patches.py#L981) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
-| `chrome/browser/ui/views/frame/contents_container_view.cc` | [987](../remote/make-patches.py#L987) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
-| `chrome/browser/ui/views/frame/themed_background.cc` | [994](../remote/make-patches.py#L994) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
-| `chrome/browser/ui/views/frame/BUILD.gn` | [1002](../remote/make-patches.py#L1002) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
-| `chrome/browser/ui/views/frame/browser_widget.cc` | [1017](../remote/make-patches.py#L1017) | one row | Customize's "Tab bar on websites" (mast/browser/ui/mast_tab_bar.h): each one-row window's row can take the active website's colour, or the palette instead of the picture. Done the way Chromium recolours an installed web app's window from its theme-color: the window's ColorProviderKey carries the colour (app_background_color, which only app windows set and no mixer reads), and mast_chrome_color_mixer.cc builds the row from it. |
-| `chrome/browser/ui/views/frame/BUILD.gn` | [1028](../remote/make-patches.py#L1028) | one row | Customize's "Tab bar on websites" (mast/browser/ui/mast_tab_bar.h): each one-row window's row can take the active website's colour, or the palette instead of the picture. Done the way Chromium recolours an installed web app's window from its theme-color: the window's ColorProviderKey carries the colour (app_background_color, which only app windows set and no mixer reads), and mast_chrome_color_mixer.cc builds the row from it. |
+| `chrome/browser/infobars/confirm_infobar_creation_allowlist.h` | [755](../remote/make-patches.py#L755) | one row | Mast's yes/no bars (Widevine on request, the update check). Chromium 159 lets only the classes this allowlist names create a confirm infobar; mast/browser/ui/mast_infobar.h is Mast's one, listed with Chromium's own not-yet-migrated bars. |
+| `chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc` | [765](../remote/make-patches.py#L765) | one row | The toolbar's one-row arrangement, once the window and its toolbar exist (the embedder hook Chromium leaves for forks). |
+| `chrome/browser/ui/browser_window/internal/BUILD.gn` | [770](../remote/make-patches.py#L770) | one row | The toolbar's one-row arrangement, once the window and its toolbar exist (the embedder hook Chromium leaves for forks). |
+| `chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc` | [791](../remote/make-patches.py#L791) | one row | No dividers between tabs in the one-row window: tabs are pills with space between them. (Chromium paints dividers with SkColorSetA(colour, opacity), which overrides the colour's alpha, so a transparent divider colour came out as an opaque black line on a picture.) |
+| `chrome/browser/ui/tabs/tab_favicon_theming.cc` | [800](../remote/make-patches.py#L800) | one row | Browser pages' tab icons (the new tab's sails, Settings' gear...) are one colour in the one-row window: the tabs' text colour, so they read on any palette or picture, light or dark. Chromium only recolours them when their contrast looks low, and it measures that against the pill colour as if it were opaque. Sites' own favicons are untouched. |
+| `chrome/browser/ui/tabs/BUILD.gn` | [813](../remote/make-patches.py#L813) | one row | Browser pages' tab icons (the new tab's sails, Settings' gear...) are one colour in the one-row window: the tabs' text colour, so they read on any palette or picture, light or dark. Chromium only recolours them when their contrast looks low, and it measures that against the pill colour as if it were opaque. Sites' own favicons are untouched. |
+| `chrome/browser/ui/views/tabs/tab_group_header.cc` | [819](../remote/make-patches.py#L819) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
+| `chrome/browser/ui/views/tabs/tab_group_underline.cc` | [862](../remote/make-patches.py#L862) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
+| `chrome/browser/ui/views/tabs/z_orderable_tab_container_element.cc` | [905](../remote/make-patches.py#L905) | one row | Tab groups as pills (design C22, option A). In the one-row window a group's header is a pill like the tabs, tinted with the group's colour, and the group's header and pills sit in a faint lane of that colour. Chromium's 2px underline along the row's edge and the group-coloured outline around the active tab go. |
+| `chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc` | [912](../remote/make-patches.py#L912) | one row | No group-coloured outline around a grouped tab's pill (the lane shows the group). |
+| `chrome/browser/ui/views/tabs/BUILD.gn` | [917](../remote/make-patches.py#L917) | one row | No group-coloured outline around a grouped tab's pill (the lane shows the group). |
+| `chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc` | [922](../remote/make-patches.py#L922) | one row | No 1px line between the tab row and the page: in the one-row window the page meets the row directly (with a wallpaper the line cut the picture in two). |
+| `chrome/browser/ui/views/frame/browser_frame_view.cc` | [942](../remote/make-patches.py#L942) | one row | Customize's image behind the tab row (mast/browser/ui/mast_wallpaper.h). The two places Chromium paints a theme's frame image: the frame view's GetFrameImage() (every platform's frame tiles it behind the tabs and window buttons) and ThemedBackground (the toolbar, which is in the row in the one-row window). Both align it to the same origin. |
+| `chrome/browser/ui/views/frame/contents_web_view.cc` | [953](../remote/make-patches.py#L953) | one row | Behind a new tab page (mast_wallpaper.h, WallpaperBehindPage): the page area is transparent there, and its container paints the whole picture under it, so a new tab shows the picture at once instead of black until the page has painted. |
+| `chrome/browser/ui/views/frame/contents_web_view.h` | [989](../remote/make-patches.py#L989) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
+| `chrome/browser/ui/views/frame/contents_web_view.cc` | [993](../remote/make-patches.py#L993) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
+| `chrome/browser/ui/views/frame/contents_container_view.cc` | [999](../remote/make-patches.py#L999) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
+| `chrome/browser/ui/views/frame/themed_background.cc` | [1006](../remote/make-patches.py#L1006) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
+| `chrome/browser/ui/views/frame/BUILD.gn` | [1014](../remote/make-patches.py#L1014) | one row | Leaving a new tab page in the same tab: the page area goes opaque again. Otherwise the transparent background stayed (the next page's view copies it), so a page that paints no background of its own (Hacker News' login) showed black, black text and all, instead of white. Back to a new tab page, it goes transparent again for the picture. |
+| `chrome/browser/ui/views/frame/browser_widget.cc` | [1029](../remote/make-patches.py#L1029) | one row | Customize's "Tab bar on websites" (mast/browser/ui/mast_tab_bar.h): each one-row window's row can take the active website's colour, or the palette instead of the picture. Done the way Chromium recolours an installed web app's window from its theme-color: the window's ColorProviderKey carries the colour (app_background_color, which only app windows set and no mixer reads), and mast_chrome_color_mixer.cc builds the row from it. |
+| `chrome/browser/ui/views/frame/BUILD.gn` | [1040](../remote/make-patches.py#L1040) | one row | Customize's "Tab bar on websites" (mast/browser/ui/mast_tab_bar.h): each one-row window's row can take the active website's colour, or the palette instead of the picture. Done the way Chromium recolours an installed web app's window from its theme-color: the window's ColorProviderKey carries the colour (app_background_color, which only app windows set and no mixer reads), and mast_chrome_color_mixer.cc builds the row from it. |
 
 ### mast-branding.patch
 
 | Upstream file | Line | Section | Why |
 |---|---|---|---|
-| `ui/webui/resources/cr_elements/icons.html.ts` | [1067](../remote/make-patches.py#L1067) | branding | The shared WebUI "chrome-product" glyph (Settings header, About) -> Mast sails. |
-| `chrome/app/generated_resources.grd` | [1071](../remote/make-patches.py#L1071) | branding | The empty address bar says "Search": the one-row bar is narrow, and the engine's name isn't worth the room. (Other languages fall back to this English text.) |
-| `base/version_info/nix/version_extra_utils.cc` | [1077](../remote/make-patches.py#L1077) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
-| `chrome/common/chrome_paths_linux.cc` | [1079](../remote/make-patches.py#L1079) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
-| `chrome/browser/ui/startup/infobar_utils.cc` | [1081](../remote/make-patches.py#L1081) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
+| `ui/webui/resources/cr_elements/icons.html.ts` | [1079](../remote/make-patches.py#L1079) | branding | The shared WebUI "chrome-product" glyph (Settings header, About) -> Mast sails. |
+| `chrome/app/generated_resources.grd` | [1083](../remote/make-patches.py#L1083) | branding | The empty address bar says "Search": the one-row bar is narrow, and the engine's name isn't worth the room. (Other languages fall back to this English text.) |
+| `base/version_info/nix/version_extra_utils.cc` | [1089](../remote/make-patches.py#L1089) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
+| `chrome/common/chrome_paths_linux.cc` | [1091](../remote/make-patches.py#L1091) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
+| `chrome/browser/ui/startup/infobar_utils.cc` | [1093](../remote/make-patches.py#L1093) | branding | Linux identity: desktop file (and so WM_CLASS) is "mast". (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.) |
 
 ### mast-privacy.patch
 
 | Upstream file | Line | Section | Why |
 |---|---|---|---|
-| `chrome/browser/preloading/preloading_prefs.cc` | [1100](../remote/make-patches.py#L1100) | ungoogled adjustments | Page preloading off by default. With Google as the search engine, Chromium otherwise prefetches Google's results page (and its trackers) while you type in the omnibox. People can still turn it on in Settings > Performance. (On pristine Chromium it's part of the privacy layer, mast-privacy.patch.) |
-| `components/network_time/network_time_tracker.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/autofill/core/common/autofill_debug_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/privacy_sandbox/privacy_sandbox_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/optimization_guide/core/optimization_guide_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/lens/lens_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/omnibox/browser/aim_eligibility_service_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `chrome/common/chrome_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/metrics/metrics_features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/translate/core/browser/translate_ranker_impl.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/variations/variations_ids_provider.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/variations/service/variations_service.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/gcm_driver/gcm_driver_desktop.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/metrics/enabled_state_provider.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/optimization_guide/core/optimization_guide_permissions_util.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `chrome/browser/glic/public/glic_enabling.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/translate/core/browser/translate_language_list.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `chrome/browser/domain_reliability/service_factory.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `components/safe_browsing/core/common/features.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `chrome/app/chrome_main_delegate.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
-| `chrome/browser/prefs/browser_prefs.cc` | [1176](../remote/make-patches.py#L1176) | privacy |  |
+| `chrome/browser/preloading/preloading_prefs.cc` | [1112](../remote/make-patches.py#L1112) | ungoogled adjustments | Page preloading off by default. With Google as the search engine, Chromium otherwise prefetches Google's results page (and its trackers) while you type in the omnibox. People can still turn it on in Settings > Performance. (On pristine Chromium it's part of the privacy layer, mast-privacy.patch.) |
+| `components/network_time/network_time_tracker.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/autofill/core/common/autofill_debug_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/privacy_sandbox/privacy_sandbox_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/optimization_guide/core/optimization_guide_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/lens/lens_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/omnibox/browser/aim_eligibility_service_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `chrome/common/chrome_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/metrics/metrics_features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/translate/core/browser/translate_ranker_impl.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/variations/variations_ids_provider.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/variations/service/variations_service.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/gcm_driver/gcm_driver_desktop.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/metrics/enabled_state_provider.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/optimization_guide/core/optimization_guide_permissions_util.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `chrome/browser/glic/public/glic_enabling.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/translate/core/browser/translate_language_list.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `chrome/browser/domain_reliability/service_factory.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `components/safe_browsing/core/common/features.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `chrome/app/chrome_main_delegate.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
+| `chrome/browser/prefs/browser_prefs.cc` | [1188](../remote/make-patches.py#L1188) | privacy |  |
 
 ### mast-webstore.patch
 
 | Upstream file | Line | Section | Why |
 |---|---|---|---|
-| `extensions/common/extension_urls.cc` | [1161](../remote/make-patches.py#L1161) | web store |  |
+| `extensions/common/extension_urls.cc` | [1173](../remote/make-patches.py#L1173) | web store |  |
 
 ## 2. Chromium code that `src/mast` builds against
 
@@ -233,7 +234,8 @@ between releases and flags changes to the names below.
 | `chrome/browser/importer/importer_list.h` | mast/browser/import/mast_import.cc |
 | `chrome/browser/importer/importer_progress_observer.h` | mast/browser/import/mast_import.cc |
 | `chrome/browser/importer/profile_writer.h` | mast/browser/import/mast_import.cc |
-| `chrome/browser/infobars/confirm_infobar_creator.h` | mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
+| `chrome/browser/infobars/confirm_infobar_creation_allowlist.h` | mast/browser/ui/mast_infobar.h |
+| `chrome/browser/infobars/confirm_infobar_creator.h` | mast/browser/ui/mast_infobar.h |
 | `chrome/browser/lifetime/application_lifetime.h` | mast/browser/ui/mast_widevine.cc |
 | `chrome/browser/prefs/session_startup_pref.h` | mast/browser/mast_prefs.cc |
 | `chrome/browser/profiles/profile.h` | mast/browser/import/mast_import.cc, mast/browser/mast_wallpapers.cc, mast/browser/ui/mast_one_row_toolbar.cc, mast/browser/ui/mast_shortcuts.cc, mast/browser/ui/mast_tab_bar.cc, mast/browser/ui/mast_wallpaper.cc, mast/browser/webui/mast_ui.cc |
@@ -272,8 +274,8 @@ between releases and flags changes to the names below.
 | `components/history/core/browser/history_types.h` | mast/browser/import/mast_import.cc |
 | `components/history/core/browser/url_row.h` | mast/browser/import/mast_import.cc |
 | `components/infobars/content/content_infobar_manager.h` | mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
-| `components/infobars/core/confirm_infobar_delegate.h` | mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
-| `components/infobars/core/infobar.h` | mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
+| `components/infobars/core/confirm_infobar_delegate.h` | mast/browser/ui/mast_infobar.h, mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
+| `components/infobars/core/infobar.h` | mast/browser/ui/mast_infobar.h, mast/browser/ui/mast_update_check.cc, mast/browser/ui/mast_widevine.cc |
 | `components/keyed_service/core/service_access_type.h` | mast/browser/import/mast_import.cc |
 | `components/power_bookmarks/core/suggested_save_location_provider.h` | mast/browser/desktop/mast_desktop.cc |
 | `components/pref_registry/pref_registry_syncable.h` | mast/browser/mast_prefs.cc |
