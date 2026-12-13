@@ -6,6 +6,7 @@ release's version (docs/RELEASING.md).
 
 ## Unreleased
 
+- The blocklist panel on the new tab is glass now, like the saved-site circles: your picture shows through it, blurred, and the boxes inside are lighter washes instead of darker greys. It is as tall as what's in it, with no empty strip under the Block row.
 - Mast is now built on Chromium 159.0.8154.58, with its security fixes.
 - With "Tab bar on websites" set to match the site, the tab bar also matches files opened from your computer (`file://` pages), not only websites.
 - Google's "Continue as …" sign-in box opens just left of the address bar instead of under it. A site's request to show notifications opened on top of it there, and its Block and Allow buttons ignored clicks.

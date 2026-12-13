@@ -92,8 +92,24 @@ dialog .err { min-height: 18px; color: var(--signal); font-size: 12px; }
 .toast button { height: 28px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--pressed); font-weight: 500; }
 .toast .secs { margin-left: 4px; color: var(--text-3); }
 /* "Edit blocklist": the full list in a panel over the desktop. */
-dialog.bl-panel { width: min(760px, 94vw); height: min(86vh, 920px); padding: 0; border-radius: 12px; overflow: auto;
-  background: var(--surface); box-shadow: 0 24px 64px rgb(0 0 0/.6), 0 0 0 1px var(--line); --bl-bg: var(--surface); }
+/* Glass (design "Blocklist panel — colour", D): see-through and blurred, like the
+   saved-site circles, so the picture tints it; inside, faint white washes that only
+   get lighter, never darker than what holds them. As tall as its content, its top
+   fixed, so it grows downward instead of jumping when the view inside changes. */
+dialog.bl-panel { width: min(760px, 94vw); max-height: min(86vh, 920px); margin: 7vh auto auto; padding: 0; border-radius: 12px; overflow: auto;
+  background: color-mix(in srgb, var(--surface) 62%, transparent); -webkit-backdrop-filter: blur(32px); backdrop-filter: blur(32px);
+  box-shadow: 0 24px 64px rgb(0 0 0/.6), inset 0 0 0 1px rgb(255 255 255/.09);
+  /* The sticky Block row: its own glass, so rows scrolling under it don't show through. */
+  --bl-bg: color-mix(in srgb, var(--bg) 55%, transparent); }
+/* The panel's own tokens, on what's inside it (on the dialog they'd recolour its glass). */
+dialog.bl-panel .bl, dialog.bl-panel .bl-close {
+  --field: rgb(255 255 255/.045); --surface: rgb(255 255 255/.06); --pressed: rgb(255 255 255/.1); --line: rgb(255 255 255/.07);
+  --seg: rgb(0 0 0/.28); --seg-on: rgb(255 255 255/.12); --text-3: rgb(255 255 255/.45); }
+/* A light picture: darker glass, so the light text keeps its contrast. */
+body.wall.light dialog.bl-panel { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+dialog.bl-panel .bl .yt, dialog.bl-panel .bl .box { box-shadow: inset 0 0 0 1px rgb(255 255 255/.05); }
+dialog.bl-panel .bl .ytc button.on { box-shadow: inset 0 0 0 1.5px var(--text); }
+dialog.bl-panel .bl .action { margin: 22px -36px 0; padding: 16px 36px 24px; -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 dialog.bl-panel .bl { padding: 32px 36px 0; }
 dialog.bl-panel .bl header { padding-right: 44px; }
 /* Opening the panel focuses its first button; no ring for that. */
