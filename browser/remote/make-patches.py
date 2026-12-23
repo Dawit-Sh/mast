@@ -7,7 +7,8 @@ moves code fails loudly here instead of silently producing a broken patch.
 """
 import json, os, re, shutil, subprocess, sys, tempfile
 
-SRC = "/root/chromium/src"
+# MAST_SRC: a checkout somewhere else (win/build.ps1, a Windows machine building locally).
+SRC = os.environ.get("MAST_SRC", "/root/chromium/src")
 WORK = os.environ.get("MAST_PATCH_WORK", "/root/pw")
 # Local mode (./mast check-patches): read base files rebuilt from Chromium's source site plus
 # ungoogled's patches by tools/base-file.mjs, so anchors are checked without the builder.
@@ -1233,6 +1234,45 @@ if not UNGOOGLED:
         "  // Mast: privacy.json's pref defaults.\n"
         + "".join(pref_line(pref) for pref in PRIVACY["profile_prefs"])
         + "}\n\nvoid RegisterScreenshotPrefs(PrefRegistrySimple* registry) {\n"))
+
+# ---------------------------------------------------------------- Windows
+N = "mast-windows.patch"
+
+# Windows identity: Mast's own install and profile folders (%LOCALAPPDATA%\Mast), registry
+# keys, file-type names and notification id, so it never shares them with a Chromium on the
+# same machine. The elevation and tracing services' ids stay: only Google Chrome builds
+# install those services.
+def windows_identity(t):
+    for old, new in (
+            ('kProductPathName[] = L"Chromium";', 'kProductPathName[] = L"Mast";'),
+            ('.base_app_name = L"Chromium",', '.base_app_name = L"Mast",'),
+            ('.base_app_id = L"Chromium",', '.base_app_id = L"Mast",'),
+            ('L"ChromiumHTM"', 'L"MastHTM"'),
+            ('L"Chromium HTML Document"', 'L"Mast HTML Document"'),
+            ('.direct_launch_url_scheme = "chromium",', '.direct_launch_url_scheme = "mast",'),
+            ('L"ChromiumPDF"', 'L"MastPDF"'),
+            ('L"Chromium PDF Document"', 'L"Mast PDF Document"'),
+            # Active Setup: {611C5A63-4E9C-4794-A932-CEB58E64719B}
+            ('L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}"', 'L"{611C5A63-4E9C-4794-A932-CEB58E64719B}"'),
+            # Toast activator: {C678B7C3-FCE3-4578-B9F7-3B8F801A9525}
+            ('{0x635EFA6F,', '{0xC678B7C3,'),
+            ('0x08D6,', '0xFCE3,'),
+            ('0x4EC9,', '0x4578,'),
+            ('{0xBD, 0x14, 0x8A, 0x0F, 0xDE, 0x97, 0x51,', '{0xB9, 0xF7, 0x3B, 0x8F, 0x80, 0x1A, 0x95,'),
+            ('0x59}},  // Toast Activator CLSID.', '0x25}},  // Toast Activator CLSID.')):
+        t = once(t, old, new)
+    return t
+edit(N, "chrome/install_static/chromium_install_modes.h", windows_identity)
+
+# The installer also packs the folders Mast reads from beside itself (the feeds and
+# Customize's pictures; win/build.ps1 puts them in the build folder before the installer
+# is made).
+edit(N, "chrome/installer/mini_installer/chrome.release", lambda t: once(t,
+    'locales\\*.pak: %(VersionDir)s\\Locales\n',
+    'locales\\*.pak: %(VersionDir)s\\Locales\n'
+    '#\n# Mast: read from beside the browser (mast_feeds.cc, mast_wallpapers.cc).\n#\n'
+    'mast-feeds\\*.*: %(VersionDir)s\\mast-feeds\\\n'
+    'mast-wallpapers\\*.*: %(VersionDir)s\\mast-wallpapers\\\n'))
 
 os.makedirs(WORK, exist_ok=True)
 json.dump(EDITS, open(os.path.join(WORK, "edits.json"), "w"), indent=1)

@@ -1,0 +1,3 @@
+# Windows-only GN args, merged over remote/args.gn by win/build.ps1 (later files win).
+target_os = "win"
+target_cpu = "x64"
