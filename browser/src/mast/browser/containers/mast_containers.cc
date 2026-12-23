@@ -26,6 +26,7 @@
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/storage_partition_config.h"
 #include "content/public/common/url_utils.h"
+#include "services/network/public/mojom/clear_data_filter.mojom.h"
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "url/gurl.h"
 
@@ -90,7 +91,7 @@ std::string NewId(const std::vector<Container>& taken, PrefService* prefs) {
   for (;;) {
     std::string id;
     for (size_t i = 0; i < kIdLength; ++i) {
-      id.push_back(static_cast<char>('a' + base::RandInt(0, 25)));
+      id.push_back(static_cast<char>('a' + base::RandIntInclusive(0, 25)));
     }
     const bool in_use = std::ranges::any_of(
         taken, [&](const Container& c) { return c.id == id; });

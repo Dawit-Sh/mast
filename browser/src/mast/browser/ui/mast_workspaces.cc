@@ -130,7 +130,7 @@ std::string NewId(const std::vector<Workspace>& taken) {
   for (;;) {
     std::string id;
     for (size_t i = 0; i < kIdLength; ++i) {
-      id.push_back(static_cast<char>('a' + base::RandInt(0, 25)));
+      id.push_back(static_cast<char>('a' + base::RandIntInclusive(0, 25)));
     }
     if (std::ranges::none_of(taken,
                              [&](const Workspace& w) { return w.id == id; })) {

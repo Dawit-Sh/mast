@@ -17,6 +17,7 @@
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/events/event.h"
@@ -157,5 +158,8 @@ bool MastWorkspaceButton::OnMouseWheel(const ui::MouseWheelEvent& event) {
 void MastWorkspaceButton::Step(int step) {
   SwitchWorkspaceBy(browser_, step);
 }
+
+BEGIN_METADATA(MastWorkspaceButton)
+END_METADATA
 
 }  // namespace mast
