@@ -1,0 +1,23 @@
+# Copyright 2026 The Mast Authors
+# Tab containers: the list, each container's storage partition, and what keeps
+# a tab's container through a restart. Depends on //content and //components
+# only, so any Chromium target (sessions, the navigator, tab restore) can
+# depend on it without a cycle.
+
+source_set("containers") {
+  sources = [
+    "mast_containers.cc",
+    "mast_containers.h",
+  ]
+  deps = [
+    "//base",
+    "//components/prefs",
+    "//components/sessions",
+    "//components/user_prefs",
+    "//content/public/browser",
+    "//content/public/common",
+    "//services/network/public/mojom",
+    "//skia",
+    "//url",
+  ]
+}

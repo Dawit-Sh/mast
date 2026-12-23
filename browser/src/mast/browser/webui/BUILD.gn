@@ -5,6 +5,8 @@
 
 source_set("webui") {
   sources = [
+    "mast_spaces_handler.cc",
+    "mast_spaces_handler.h",
     "mast_ui.cc",
     "mast_ui.h",
   ]
@@ -13,16 +15,20 @@ source_set("webui") {
     "//chrome/browser/bookmarks",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/search_engines",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tabs_public",
     "//chrome/browser/ui/webui:favicon_source",
     "//components/bookmarks/browser",
     "//components/bookmarks/common",
     "//components/favicon_base",
     "//components/prefs",
     "//components/search_engines",
+    "//components/tabs:public",
     "//components/url_formatter",
     "//content/public/browser",
     "//content/public/common",
     "//mast/browser",
+    "//mast/browser/containers",
     "//mast/browser/desktop",
     "//mast/browser/import",
     "//mast/common",

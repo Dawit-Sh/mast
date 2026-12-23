@@ -11,7 +11,9 @@ param(
     [string]$Root = 'C:\src',
     [string[]]$Target = @('chrome'),
     # Stop after `gn gen`: checks the patches and the configuration without compiling.
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    # How many compiles run at once (0: autoninja decides from the CPU).
+    [int]$Jobs = 0
 )
 . "$PSScriptRoot\env.ps1" -Root $Root
 
@@ -34,7 +36,7 @@ function Stamp($name) {
 }
 
 # 1. Chromium at the pinned version
-& "$PSScriptRoot\sync.ps1" -Root $Root
+& "$PSScriptRoot\sync.ps1" -Root $Root -Jobs $Jobs
 if ($LASTEXITCODE -ne 0) { throw 'sync failed' }
 Set-Location $C
 
@@ -130,6 +132,8 @@ foreach ($copy in @(@('mast-wallpapers', "$M\wallpapers\*.jpg"), @('mast-fonts',
     New-Item -ItemType Directory -Force $to | Out-Null
     Copy-Item $copy[1] $to
 }
+$jobArgs = @(); if ($Jobs -gt 0) { $jobArgs = @('-j', "$Jobs") }
+
 # Preflight: compile Mast's own sources first, so a mistake there fails in minutes rather
 # than after the whole browser has built. (Some compile inside upstream targets, e.g. the
 # toolbar button, so match by file name.)
@@ -138,10 +142,10 @@ $own = @(& ninja -C $Out -t targets all 2>$null |
         Sort-Object -Unique)
 if ($own.Count) {
     Say "Preflight: $($own.Count) Mast object(s)"
-    Run autoninja -C $Out -k 0 @own
+    Run autoninja -C $Out -k 0 @jobArgs @own
 }
 Say "Building $($Target -join ', ') (started $(Get-Date -Format 'MMM d, h:mm tt'))"
 # -k 0: keep going past failures so one pass reports every error.
-Run autoninja -C $Out -k 0 @Target
+Run autoninja -C $Out -k 0 @jobArgs @Target
 
 Say "Done ($(Get-Date -Format 'MMM d, h:mm tt')): $Out\chrome.exe"

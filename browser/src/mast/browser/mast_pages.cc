@@ -141,6 +141,10 @@ constexpr char kWelcomePage[] =
 #include "mast/browser/resources/welcome_html.inc"
     ;
 
+constexpr char kSpacesPage[] =
+#include "mast/browser/resources/spaces_html.inc"
+    ;
+
 // The blocklist (categories, sites, how long), shared by chrome://mast and the
 // new tab page's panel.
 constexpr char kBlocklist[] =
@@ -223,6 +227,10 @@ std::string WelcomePageHtml(int wallpaper, std::string_view credit) {
   base::ReplaceSubstringsAfterOffset(&page, 0, "{{CREDIT}}",
                                      base::EscapeForHTML(credit));
   return page;
+}
+
+std::string SpacesPageHtml() {
+  return Fill(kSpacesPage);
 }
 
 std::string StartPageHtml(bool as_new_tab) {

@@ -1,10 +1,12 @@
 # Sync Chromium to the pinned version on a Windows machine: the local counterpart of
 # remote/bootstrap.sh and step 1 of remote/build.sh. Safe to re-run.
 #
-#   powershell -ExecutionPolicy Bypass -File browser\win\sync.ps1 [-Root C:\src] [-NoHooks]
+#   powershell -ExecutionPolicy Bypass -File browser\win\sync.ps1 [-Root C:\src] [-NoHooks] [-Jobs 4]
 #
 # Needs git, and depot_tools cloned at <Root>\depot_tools. The checkout takes about 40 GB.
-param([string]$Root = 'C:\src', [switch]$NoHooks)
+# -Jobs: how many dependencies download at once (gclient's own default is one per CPU
+# thread); a low number when the PC is short of memory.
+param([string]$Root = 'C:\src', [switch]$NoHooks, [int]$Jobs = 0)
 . "$PSScriptRoot\env.ps1" -Root $Root
 
 New-Item -ItemType Directory -Force $C | Out-Null
@@ -72,7 +74,8 @@ Remove-Item $list -ErrorAction SilentlyContinue
 
 Run git -C src checkout -qf --detach $Rev
 # About 250 dependency repos, each its own download: run again until every one is in.
-Retry 8 { gclient sync --nohooks --no-history -D --force --reset --revision "src@$Rev" }
+$jobArgs = @(); if ($Jobs -gt 0) { $jobArgs = @('--jobs', "$Jobs") }
+Retry 8 { gclient sync --nohooks --no-history -D --force --reset @jobArgs --revision "src@$Rev" }
 
 if ($NoHooks) {
     Say 'Synced without hooks. Run again without -NoHooks to fetch the toolchains.'

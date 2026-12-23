@@ -30,6 +30,10 @@ std::string QuietBlockPageHtml(std::string_view host,
 // `as_new_tab` titles it "New Tab" so tabs and history read naturally.
 std::string StartPageHtml(bool as_new_tab);
 
+// chrome://mast/spaces: workspaces, containers, and the settings of stacks and
+// split view (resources/spaces.html; mast/browser/webui/mast_spaces_handler.h).
+std::string SpacesPageHtml();
+
 // mast://mast/welcome: the first-run page (designs C25, C26), on the picture:
 // a welcome, one-click import from another browser (mast/browser/import),
 // done. `wallpaper` is the picture's version (0: none); `credit` its photo

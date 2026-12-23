@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spaces</title>
+{{ICON}}
+<style>{{STYLE}}
+/* chrome://mast/spaces: workspaces, containers, and the settings of stacks and
+   split view. The blocklist's look (its two-title header, boxes on --field,
+   40px rows, pills). A space's colour is its own mark; ember stays out of
+   this page: nothing here is blocked. */
+.sp { max-width: 760px; margin: 0 auto; padding: 56px 32px 96px; }
+.sp header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.sp .tabs { display: flex; align-items: baseline; gap: 22px; margin: 0; }
+.sp .tabs button { padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-3); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.sp .tabs button:hover { color: var(--text-2); }
+.sp .tabs button.on { color: var(--text); }
+.sp .tabs button:focus:not(:focus-visible) { outline: none; }
+.sp .meta { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.sp section[hidden] { display: none; }
+.sp .lede { margin: 0 0 16px; color: var(--text-2); max-width: 560px; }
+.sp .box { margin-top: 16px; padding: 6px 6px 8px; border-radius: 10px; background: var(--field); }
+.sp .box-h { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 4px; padding: 6px 6px 8px 12px; border-bottom: 1px solid var(--line); }
+.sp .box-h b { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.sp .box-h .n { flex: 1; min-width: 0; color: var(--text-3); font-size: 12px; }
+.sp .empty { padding: 14px 12px 10px; color: var(--text-3); }
+
+/* A row: grip, colour, icon, name, count, what you can do. */
+.sp .row { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 4px; border-radius: 6px; }
+.sp .row:hover, .sp .row:focus-within { background: var(--pressed); }
+.sp .row.over-top::before, .sp .row.over-bottom::after { content: ""; position: absolute; left: 8px; right: 8px; height: 2px; border-radius: 1px; background: var(--text-2); }
+.sp .row.over-top::before { top: -1px; }
+.sp .row.over-bottom::after { bottom: -1px; }
+.sp .row.dragging { opacity: .45; }
+.sp .grip { display: flex; align-items: center; justify-content: center; width: 18px; height: 28px; flex: none; color: var(--text-3); cursor: grab; opacity: 0; }
+.sp .row:hover .grip, .sp .row:focus-within .grip { opacity: 1; }
+.sp .dot { width: 22px; height: 22px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; display: flex; align-items: center; justify-content: center; }
+.sp .dot i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.sp .dot:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.sp .row input { height: 28px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; outline: 0; background: none; color: var(--text); font-size: 13px; font-weight: 500; }
+.sp .row input:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.sp .row input:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--text-3); }
+.sp .row .icon { width: 34px; flex: none; padding: 0; text-align: center; }
+.sp .row .name { flex: 1; min-width: 0; }
+.sp .row .count { flex: none; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.sp .row .here { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sp .row .here::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--text); }
+.sp .pill { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sp .pill:hover { background: var(--field); }
+.sp .ghost { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-3); }
+.sp .ghost:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.sp .ghost:disabled { opacity: .3; cursor: default; background: none; color: var(--text-3); }
+.sp .swatches { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 26px; }
+.sp .swatches button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; display: flex; align-items: center; justify-content: center; }
+.sp .swatches button i { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--c); }
+.sp .swatches button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.sp .swatches button.on { box-shadow: inset 0 0 0 1.5px var(--text-2); }
+.sp .swatches span { margin-left: 6px; color: var(--text-3); font-size: 12px; }
+/* Deleting a container can't be undone: the row asks first. */
+.sp .ask { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 6px; background: var(--pressed); }
+.sp .ask p { flex: 1; min-width: 0; margin: 0; color: var(--text-2); }
+.sp .ask p b { color: var(--text); font-weight: 600; }
+.sp .add { display: flex; align-items: center; gap: 8px; height: 40px; margin-top: 4px; padding: 0 6px 0 12px; border-top: 1px solid var(--line); }
+.sp .add input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font-size: 13px; }
+.sp .add input::placeholder { color: var(--text-3); }
+.sp .undo { display: flex; align-items: center; gap: 8px; height: 40px; margin-top: 12px; padding: 0 6px 0 14px; border-radius: 10px; background: var(--field); color: var(--text-2); }
+.sp .undo span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A setting: what it is, and its control at the right. */
+.sp .set { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 8px 8px 8px 12px; border-radius: 6px; }
+.sp .set + .set { border-top: 1px solid var(--line); border-radius: 0; }
+.sp .set .t { flex: 1; min-width: 0; }
+.sp .set .t b { display: block; font-weight: 600; }
+.sp .set .t span { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; }
+.sp .seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.sp .seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.sp .seg button:hover { color: var(--text); }
+.sp .seg button.on { background: var(--pressed); color: var(--text); }
+.sp .sw { position: relative; width: 34px; height: 20px; flex: none; padding: 0; border: 0; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--text-3); }
+.sp .sw::after { content: ""; position: absolute; top: 4px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-3); transition: transform .12s ease; }
+.sp .sw.on { background: var(--text); box-shadow: none; }
+.sp .sw.on::after { background: var(--bg); transform: translateX(14px); }
+.sp .keys { margin: 0; padding: 4px 12px 8px; list-style: none; }
+.sp .keys li { display: flex; align-items: baseline; gap: 12px; padding: 7px 0; }
+.sp .keys li + li { border-top: 1px solid var(--line); }
+.sp .keys span { flex: 1; min-width: 0; color: var(--text-2); }
+.sp kbd { display: inline-block; min-width: 20px; padding: 2px 6px; border-radius: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; }
+.sp .note { margin: 12px 2px 0; color: var(--text-3); font-size: 12px; max-width: 600px; }
+@media (prefers-reduced-motion: reduce) { .sp .sw::after { transition: none; } }
+</style>
+</head>
+<body>
+<div class="sp">
+  <header>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="workspaces">Workspaces</button>
+      <button role="tab" data-tab="containers">Containers</button>
+      <button role="tab" data-tab="stacks">Stacks and split</button>
+    </div>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <section id="workspaces" role="tabpanel">
+    <p class="lede">A workspace is a set of tabs with a name. One is on screen at a time; the others wait with their tabs, pinned tabs, stacks and splits as you left them, and come back after a restart.</p>
+    <div class="box">
+      <div id="ws-rows"></div>
+      <form class="add" id="ws-add">
+        <input id="ws-new" maxlength="40" placeholder="New workspace" autocomplete="off" spellcheck="false" aria-label="New workspace's name">
+        <button class="pill" type="submit">Add</button>
+      </form>
+    </div>
+    <div class="undo" id="ws-undo" hidden><span></span><button class="pill" type="button">Undo</button></div>
+    <div class="box">
+      <div class="set">
+        <div class="t"><b>Keys</b><span id="ws-keys-hint"></span></div>
+        <div class="seg" id="ws-keys" role="radiogroup" aria-label="Keys that switch workspaces">
+          <button data-v="ctrl+shift">Ctrl Shift</button>
+          <button data-v="ctrl+alt">Ctrl Alt</button>
+          <button data-v="alt+shift">Alt Shift</button>
+          <button data-v="off">Off</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">To move a tab, right-click it and pick Move to workspace. A stack or a split view moves whole when all of its tabs are selected. Closing a workspace's window puts it away with its tabs; closing the last window quits Mast and keeps every workspace.</p>
+  </section>
+
+  <section id="containers" role="tabpanel" hidden>
+    <p class="lede">A container keeps its own sign-ins, cookies and site data, apart from every other tab. Open one site as two people at once, or keep a shop or a bank away from the rest of your browsing.</p>
+    <div class="box">
+      <div id="ct-rows"></div>
+      <form class="add" id="ct-add">
+        <input id="ct-new" maxlength="40" placeholder="New container" autocomplete="off" spellcheck="false" aria-label="New container's name">
+        <button class="pill" type="submit">Add</button>
+      </form>
+    </div>
+    <p class="note">Open a tab in a container from the new tab button's menu (right-click it), or right-click a tab and pick Reopen in container. Links and new windows a container tab opens stay in it, and the tab keeps a short line in the container's colour. Sites you have blocked are blocked in every container.</p>
+  </section>
+
+  <section id="stacks" role="tabpanel" hidden>
+    <p class="lede">A stack is a group of tabs folded under one name. Split view shows two tabs in one window.</p>
+    <div class="box">
+      <div class="set">
+        <div class="t"><b>Only the stack you are in stays open</b><span>Going to a tab outside a stack folds it back to its name. Off, stacks open and fold only when you click their names.</span></div>
+        <button class="sw" id="st-accordion" role="switch" aria-label="Only the stack you are in stays open"></button>
+      </div>
+      <div class="set">
+        <div class="t"><b>Split view keys</b><span>The keys below. Off, split view still works from a tab's menu and by dragging.</span></div>
+        <button class="sw" id="st-keys" role="switch" aria-label="Split view keys"></button>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-h"><b>Stacks</b></div>
+      <ul class="keys">
+        <li><span>Make a stack from the tabs you selected</span><b>Right-click, Add tabs to new group</b></li>
+        <li><span>Add a tab to a stack</span><b>Drag it onto the stack</b></li>
+        <li><span>Open or fold a stack</span><b>Click its name</b></li>
+        <li><span>Name it, or change its colour</span><b>Right-click its name</b></li>
+      </ul>
+    </div>
+    <div class="box">
+      <div class="box-h"><b>Split view</b></div>
+      <ul class="keys">
+        <li><span>Side by side</span><kbd>Ctrl F9</kbd></li>
+        <li><span>One above the other</span><kbd>Ctrl F8</kbd></li>
+        <li><span>Swap the two sides</span><kbd>Ctrl Shift F9</kbd></li>
+        <li><span>Back to two tabs</span><kbd>Ctrl Shift F8</kbd></li>
+        <li><span>Split with a tab you already have</span><b>Drag it to the page's edge</b></li>
+      </ul>
+    </div>
+  </section>
+</div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const send = (name, ...args) => chrome.send(name, args);
+const GRIP = '<svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="3" r="1.3"/><circle cx="7.5" cy="3" r="1.3"/><circle cx="2.5" cy="8" r="1.3"/><circle cx="7.5" cy="8" r="1.3"/><circle cx="2.5" cy="13" r="1.3"/><circle cx="7.5" cy="13" r="1.3"/></svg>';
+const CROSS = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+
+let state = null;      // the last state shown
+let waiting = null;    // a state that came while a name was being typed
+let colorsOpen = '';   // "w:<id>" or "c:<id>": the row whose colours are showing
+let asking = '';       // the container whose delete is being confirmed
+let drag = null;       // {kind, id}
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k === 'html') e.innerHTML = v;  // only the constant icons above
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) e.append(kid);
+  return e;
+}
+
+const tabsText = (n) => n === 1 ? '1 tab' : n + ' tabs';
+const typing = () => document.activeElement && document.activeElement.matches('.row input');
+
+window.mastSpaces = (s) => {
+  if (typing()) { waiting = s; return; }
+  state = s; waiting = null; render();
+};
+
+function showTab(name) {
+  if (!document.getElementById(name)) name = 'workspaces';
+  for (const b of document.querySelectorAll('.tabs button')) {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on);
+    document.getElementById(b.dataset.tab).hidden = !on;
+  }
+  if (location.hash.slice(1) !== name) history.replaceState(null, '', '#' + name);
+  meta();
+}
+
+function meta() {
+  if (!state) return;
+  const tab = (location.hash.slice(1)) || 'workspaces';
+  $('#meta').textContent =
+      tab === 'workspaces' ? (state.workspaces.length === 1 ? '1 workspace' : state.workspaces.length + ' workspaces')
+    : tab === 'containers' ? (state.containers.length === 1 ? '1 container' : state.containers.length + ' containers')
+    : '';
+}
+
+function swatches(kind, item) {
+  const strip = el('div', {class: 'swatches', role: 'radiogroup', 'aria-label': 'Colour'});
+  state.colors.forEach((c, i) => {
+    const b = el('button', {type: 'button', class: i === item.color ? 'on' : '', title: c.name, 'aria-label': c.name,
+      onclick: () => { colorsOpen = ''; edit(kind, item, {color: i}); }}, el('i'));
+    b.style.setProperty('--c', c.hex);
+    strip.append(b);
+  });
+  strip.append(el('span', {text: state.colors[item.color] ? state.colors[item.color].name : ''}));
+  return strip;
+}
+
+function edit(kind, item, change) {
+  const next = Object.assign({}, item, change);
+  if (kind === 'w') send('workspaceEdit', item.id, next.name, next.icon || '', next.color);
+  else send('containerEdit', item.id, next.name, next.color);
+}
+
+// Rows of one list. `kind`: "w" (workspaces) or "c" (containers).
+function rows(kind, items, into) {
+  into.replaceChildren();
+  if (!items.length) {
+    into.append(el('div', {class: 'empty', text: kind === 'w'
+        ? 'No workspaces yet. Make the first one and the tabs in this window become it.'
+        : 'No containers yet.'}));
+    return;
+  }
+  items.forEach((item, index) => {
+    if (kind === 'c' && asking === item.id) {
+      const p = el('p', {}, 'Delete ', el('b', {text: item.name}), '? ' +
+          (item.tabs ? (item.tabs === 1 ? 'Its tab closes' : 'Its ' + item.tabs + ' tabs close') + ', and e' : 'E') +
+          'verything it stored (sign-ins, cookies, site data) is erased. This can\u2019t be undone.');
+      into.append(el('div', {class: 'ask'}, p,
+          el('button', {class: 'pill', type: 'button', text: 'Delete', onclick: () => { asking = ''; send('containerDelete', item.id); }}),
+          el('button', {class: 'pill', type: 'button', text: 'Keep', onclick: () => { asking = ''; render(); }})));
+      return;
+    }
+    const row = el('div', {class: 'row', 'data-id': item.id});
+    const grip = el('span', {class: 'grip', draggable: 'true', title: 'Drag to reorder (or Alt + arrow keys)', html: GRIP});
+    grip.addEventListener('dragstart', (e) => {
+      drag = {kind, id: item.id};
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', item.name);
+      e.dataTransfer.setDragImage(row, 12, 20);
+      row.classList.add('dragging');
+    });
+    grip.addEventListener('dragend', () => { drag = null; render(); });
+    row.addEventListener('dragover', (e) => {
+      if (!drag || drag.kind !== kind || drag.id === item.id) return;
+      e.preventDefault();
+      const r = row.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      row.classList.toggle('over-top', !after);
+      row.classList.toggle('over-bottom', after);
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('over-top', 'over-bottom'));
+    row.addEventListener('drop', (e) => {
+      if (!drag || drag.kind !== kind || drag.id === item.id) return;
+      e.preventDefault();
+      const from = items.findIndex((x) => x.id === drag.id);
+      let to = index + (row.classList.contains('over-bottom') ? 1 : 0);
+      if (from < to) to -= 1;
+      const id = drag.id; drag = null;
+      if (from !== to) send(kind === 'w' ? 'workspaceMove' : 'containerMove', id, to);
+      else render();
+    });
+    row.addEventListener('keydown', (e) => {
+      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const to = index + (e.key === 'ArrowUp' ? -1 : 1);
+      if (to < 0 || to >= items.length) return;
+      if (typing()) document.activeElement.blur();
+      send(kind === 'w' ? 'workspaceMove' : 'containerMove', item.id, to);
+    });
+
+    const key = kind + ':' + item.id;
+    const dot = el('button', {class: 'dot', type: 'button', title: 'Colour', 'aria-label': 'Colour of ' + item.name,
+      'aria-expanded': colorsOpen === key, onclick: () => { colorsOpen = colorsOpen === key ? '' : key; render(); }}, el('i'));
+    dot.style.setProperty('--c', (state.colors[item.color] || state.colors[0]).hex);
+    row.append(grip, dot);
+
+    if (kind === 'w') {
+      const icon = el('input', {class: 'icon', maxlength: 4, value: item.icon || '', placeholder: '\u00b7', title: 'An emoji or a letter', 'aria-label': 'Icon of ' + item.name, autocomplete: 'off', spellcheck: 'false'});
+      icon.addEventListener('change', () => edit('w', item, {icon: icon.value.trim()}));
+      icon.addEventListener('focus', () => icon.select());
+      row.append(icon);
+    }
+    const name = el('input', {class: 'name', maxlength: 40, value: item.name, 'aria-label': 'Name', autocomplete: 'off', spellcheck: 'false'});
+    name.addEventListener('change', () => {
+      const v = name.value.trim();
+      if (v && v !== item.name) edit(kind, item, {name: v}); else name.value = item.name;
+    });
+    row.append(name);
+    for (const input of row.querySelectorAll('input')) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Escape') { input.value = input.getAttribute('value'); input.blur(); }
+      });
+      input.addEventListener('blur', () => setTimeout(() => {
+        if (waiting && !typing()) { state = waiting; waiting = null; render(); }
+      }));
+    }
+
+    row.append(el('span', {class: 'count', text: kind === 'w' && !item.open ? 'not open' : tabsText(item.tabs)}));
+    if (kind === 'w') {
+      row.append(item.here
+          ? el('span', {class: 'here', text: 'You are here'})
+          : el('button', {class: 'pill', type: 'button', text: 'Switch', onclick: () => send('workspaceSwitch', item.id)}));
+    } else {
+      row.append(el('button', {class: 'pill', type: 'button', text: 'New tab', onclick: () => send('containerOpen', item.id)}));
+    }
+    row.append(el('button', {class: 'ghost', type: 'button', title: 'Delete', 'aria-label': 'Delete ' + item.name, html: CROSS,
+      onclick: () => {
+        if (kind === 'w') send('workspaceDelete', item.id);
+        else { asking = item.id; colorsOpen = ''; render(); }
+      }}));
+    into.append(row);
+    if (colorsOpen === key) into.append(swatches(kind, item));
+  });
+}
+
+function render() {
+  if (!state) return;
+  rows('w', state.workspaces, $('#ws-rows'));
+  rows('c', state.containers, $('#ct-rows'));
+  const undo = $('#ws-undo');
+  undo.hidden = !state.deleted;
+  if (state.deleted) $('span', undo).textContent = '\u201c' + state.deleted + '\u201d was deleted. Its tabs close in half a minute.';
+  for (const b of document.querySelectorAll('#ws-keys button')) {
+    const on = b.dataset.v === state.keys;
+    b.classList.toggle('on', on);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', on);
+  }
+  const mod = {'ctrl+shift': 'Ctrl + Shift', 'ctrl+alt': 'Ctrl + Alt', 'alt+shift': 'Alt + Shift'}[state.keys];
+  $('#ws-keys-hint').textContent = mod
+      ? mod + ' with 1 to 9 goes to a workspace, with . to the next one, with , to the one before.'
+      : 'No keys switch workspaces. The new tab button\u2019s menu and this page still do.';
+  for (const [id, on] of [['st-accordion', state.accordion], ['st-keys', state.splitKeys]]) {
+    $('#' + id).classList.toggle('on', on);
+    $('#' + id).setAttribute('aria-checked', on);
+  }
+  meta();
+}
+
+for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+$('#ws-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  send('workspaceNew', $('#ws-new').value.trim());
+  $('#ws-new').value = '';
+});
+$('#ct-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('#ct-new').value.trim();
+  if (!name) { $('#ct-new').focus(); return; }
+  send('containerNew', name, state ? state.containers.length % state.colors.length : 0);
+  $('#ct-new').value = '';
+});
+$('#ws-undo button').addEventListener('click', () => send('workspaceUndo'));
+for (const b of document.querySelectorAll('#ws-keys button')) b.addEventListener('click', () => send('workspaceKeys', b.dataset.v));
+$('#st-accordion').addEventListener('click', () => send('stacksAccordion', !state.accordion));
+$('#st-keys').addEventListener('click', () => send('splitKeys', !state.splitKeys));
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send('spacesGet'));
+// The undo runs out by itself: look again while it is offered.
+setInterval(() => state && state.deleted && document.visibilityState === 'visible' && !typing() && send('spacesGet'), 5000);
+
+showTab(location.hash.slice(1) || 'workspaces');
+send('spacesGet');
+</script>
+</body>
+</html>

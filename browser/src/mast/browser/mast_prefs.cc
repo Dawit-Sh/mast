@@ -11,6 +11,7 @@
 #include "chrome/common/pref_names.h"
 #include "components/pref_registry/pref_registry_syncable.h"
 #include "components/prefs/pref_registry_simple.h"
+#include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/mast_blocks.h"
 #include "mast/common/mast_widevine_state.h"
 
@@ -57,6 +58,13 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kWelcomedPref, false);
   registry->RegisterStringPref(kWallpaperPresetPref, std::string());
   registry->RegisterListPref(kShortcutsPref);
+
+  RegisterContainerPrefs(registry);
+  registry->RegisterListPref(kWorkspacesPref);
+  registry->RegisterStringPref(kActiveWorkspacePref, std::string());
+  registry->RegisterStringPref(kWorkspaceKeysPref, "ctrl+shift");
+  registry->RegisterBooleanPref(kStacksAccordionPref, true);
+  registry->RegisterBooleanPref(kSplitKeysPref, true);
 }
 
 }  // namespace mast

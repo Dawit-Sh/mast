@@ -768,14 +768,19 @@ edit(R, "chrome/browser/ui/browser_window/internal/embedder_browser_window_featu
     '#include "chrome/browser/ui/views/frame/browser_view.h"\n#include "mast/browser/ui/mast_one_row_toolbar.h"\n'),
     'void EmbedderBrowserWindowFeatures::InitPostWindowConstruction(\n    BrowserWindowInterface* browser) {\n  // Embedder implementation goes here.\n}',
     'void EmbedderBrowserWindowFeatures::InitPostWindowConstruction(\n    BrowserWindowInterface* browser) {\n  mast::OnBrowserWindowReady(browser);\n}'))
-edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(once(t,
+edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(once(t,
     '      "embedder_browser_window_features.cc",\n',
     '      "embedder_browser_window_features.cc",\n      "//mast/browser/ui/mast_one_row_toolbar.cc",\n      "//mast/browser/ui/mast_one_row_toolbar.h",\n'
     '      "//mast/browser/ui/mast_tab_bar.cc",\n      "//mast/browser/ui/mast_tab_bar.h",\n'
     '      "//mast/browser/ui/mast_shortcuts.cc",\n      "//mast/browser/ui/mast_shortcuts.h",\n'
     '      "//mast/browser/ui/mast_widevine.cc",\n      "//mast/browser/ui/mast_widevine.h",\n'
     '      "//mast/browser/ui/mast_update_check.cc",\n      "//mast/browser/ui/mast_update_check.h",\n'
-    '      "//mast/browser/ui/mast_infobar.h",\n'),
+    '      "//mast/browser/ui/mast_infobar.h",\n'
+    '      "//mast/browser/ui/mast_container_ui.cc",\n      "//mast/browser/ui/mast_container_ui.h",\n'
+    '      "//mast/browser/ui/mast_menu_ids.h",\n'
+    '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
+    '      "//mast/browser/ui/mast_workspace_hooks.h",\n'
+    '      "//mast/browser/ui/mast_workspaces.cc",\n      "//mast/browser/ui/mast_workspaces.h",\n'),
     'source_set("internal") {', "//mast/common"),
     'source_set("internal") {', "//components/prefs"),
     'source_set("internal") {', "//content/public/browser"),
@@ -784,7 +789,9 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     'source_set("internal") {', "//ui/gfx/animation"),
     'source_set("internal") {', "//ui/gfx/geometry"),
     'source_set("internal") {', "//third_party/widevine/cdm:buildflags"),  # mast_widevine.cc
-    'source_set("internal") {', "//services/network/public/cpp"))  # mast_update_check.cc
+    'source_set("internal") {', "//services/network/public/cpp"),  # mast_update_check.cc
+    'source_set("internal") {', "//mast/browser/containers"),  # mast_container_ui.cc
+    'source_set("internal") {', "//components/sessions"))  # mast_workspaces.cc
 
 # No dividers between tabs in the one-row window: tabs are pills with space between them.
 # (Chromium paints dividers with SkColorSetA(colour, opacity), which overrides the colour's
@@ -1273,6 +1280,181 @@ edit(N, "chrome/installer/mini_installer/chrome.release", lambda t: once(t,
     '#\n# Mast: read from beside the browser (mast_feeds.cc, mast_wallpapers.cc).\n#\n'
     'mast-feeds\\*.*: %(VersionDir)s\\mast-feeds\\\n'
     'mast-wallpapers\\*.*: %(VersionDir)s\\mast-wallpapers\\\n'))
+
+# ---------------------------------------------------------------- containers, workspaces
+# One patch for tab containers (mast/browser/containers), workspaces
+# (mast/browser/ui/mast_workspaces.h) and their menus: several of these files carry a hook
+# for more than one of them, and a file can only be edited by one patch.
+K = "mast-spaces.patch"
+CONTAINERS_H = '#include "mast/browser/containers/mast_containers.h"\n'
+WORKSPACE_HOOKS_H = '#include "mast/browser/ui/mast_workspace_hooks.h"\n'
+
+# A new tab goes in a container if "New tab in <container>" asked for one or if the tab that
+# opened it is in one (mast/browser/containers/mast_containers.h).
+edit(K, "chrome/browser/ui/navigator/browser_navigator.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/navigator/browser_navigator.h"\n',
+    '#include "chrome/browser/ui/navigator/browser_navigator.h"\n' + CONTAINERS_H),
+    '                          params.browser->GetProfile(), url);\n\n'
+    '  WebContents::CreateParams create_params(\n',
+    '                          params.browser->GetProfile(), url);\n'
+    '  mast::KeepContainer(params.browser->GetProfile(), url, !!params.opener,\n'
+    '                      params.source_site_instance.get(), params.source_contents,\n'
+    '                      &initial_site_instance_for_new_contents);\n\n'
+    '  WebContents::CreateParams create_params(\n'))
+edit(K, "chrome/browser/ui/navigator/BUILD.gn", lambda t: add_dep(t,
+    'source_set("impl") {', "//mast/browser/containers"))
+
+# A window opened with noopener from a container tab stays in the container. (One opened with
+# an opener already shares the opener's SiteInstance.) Chromium does the same for <webview>,
+# one branch up; a container's partition is "fixed" the same way.
+edit(K, "content/browser/web_contents/web_contents_impl.cc", lambda t: once(t,
+    '    } else {\n      site_instance = SiteInstance::Create(GetBrowserContext());\n    }\n',
+    '    } else if (source_site_instance->IsFixedStoragePartition()) {\n'
+    '      // Mast: tab containers (mast/browser/containers/mast_containers.h).\n'
+    '      site_instance = SiteInstance::CreateForFixedStoragePartition(\n'
+    '          GetBrowserContext(), GURL(), partition_config);\n'
+    '    } else {\n      site_instance = SiteInstance::Create(GetBrowserContext());\n    }\n'))
+
+# A tab's container is written to the session file (when the tab is added and when the file
+# is rewritten) and to a closed tab's entry, and read back when either is restored.
+edit(K, "chrome/browser/sessions/session_service_base.cc", lambda t: once(once(once(once(t,
+    '#include "chrome/browser/sessions/session_service_base.h"\n',
+    '#include "chrome/browser/sessions/session_service_base.h"\n' + CONTAINERS_H + WORKSPACE_HOOKS_H),
+    # ...and the window's workspace, with the window's other extra data.
+    '  int index = 0;\n  for (const tabs::TabInterface* tab_interface : *tab_strip) {\n',
+    '  if (auto mast_workspace = mast::WorkspaceSessionCommand(browser)) {\n'
+    '    command_storage_manager()->AppendRebuildCommand(std::move(mast_workspace));\n'
+    '  }\n\n'
+    '  int index = 0;\n  for (const tabs::TabInterface* tab_interface : *tab_strip) {\n'),
+    '  SetTabWindow(session_tab_helper->window_id(),\n'
+    '               session_tab_helper->session_id());\n',
+    '  SetTabWindow(session_tab_helper->window_id(),\n'
+    '               session_tab_helper->session_id());\n'
+    '  if (auto mast_container = mast::ContainerSessionCommand(contents)) {\n'
+    '    ScheduleCommand(std::move(mast_container));\n'
+    '  }\n'),
+    '      sessions::CreateSetTabWindowCommand(window_id, session_id));\n',
+    '      sessions::CreateSetTabWindowCommand(window_id, session_id));\n'
+    '  if (auto mast_container = mast::ContainerSessionCommand(tab)) {\n'
+    '    command_storage_manager()->AppendRebuildCommand(std::move(mast_container));\n'
+    '  }\n'))
+edit(K, "chrome/browser/sessions/BUILD.gn", lambda t: add_dep(t,
+    'source_set("impl") {', "//mast/browser/containers"))
+edit(K, "chrome/browser/ui/browser_live_tab_context.cc", lambda t: once(once(once(once(t,
+    '#include "chrome/browser/ui/browser_live_tab_context.h"\n',
+    '#include "chrome/browser/ui/browser_live_tab_context.h"\n' + CONTAINERS_H + WORKSPACE_HOOKS_H),
+    '  glic::PopulateGlicExtraData(tab, &extra_data);\n',
+    '  glic::PopulateGlicExtraData(tab, &extra_data);\n'
+    '  mast::AddContainerExtraData(tab->GetContents(), &extra_data);\n'),
+    # A closed window remembers its workspace, and "Reopen closed window" (and undoing a
+    # deleted workspace) gives it back.
+    '\n  return data;\n}\n',
+    '\n  mast::AddWorkspaceExtraData(&browser_.get(), &data);\n  return data;\n}\n'),
+    '      CreateBrowserWindow(std::move(*create_params));\n\n'
+    '  return BrowserLiveTabContext::From(browser);\n',
+    '      CreateBrowserWindow(std::move(*create_params));\n'
+    '  mast::WorkspaceWindowRestored(browser, extra_data);\n\n'
+    '  return BrowserLiveTabContext::From(browser);\n'))
+edit(K, "chrome/browser/ui/browser_tabrestore.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/browser_tabrestore.h"\n',
+    '#include "chrome/browser/ui/browser_tabrestore.h"\n' + CONTAINERS_H),
+    '  WebContents::CreateParams create_params(browser->GetProfile());\n',
+    '  WebContents::CreateParams create_params(browser->GetProfile());\n'
+    '  mast::RestoreContainer(browser->GetProfile(), navigations,\n'
+    '                         selected_navigation, extra_data, &create_params);\n'))
+edit(K, "chrome/browser/ui/BUILD.gn", lambda t: add_dep(add_dep(t,
+    '  source_set("browser_tabrestore_impl") {', "//mast/browser/containers"),
+    '  source_set("browser_live_tab_context_impl") {', "//mast/browser/containers"))
+
+# A sleeping (discarded) tab's replacement stays in its container.
+edit(K, "chrome/browser/resource_coordinator/tab_lifecycle_unit.cc", lambda t: once(once(t,
+    '#include "chrome/browser/resource_coordinator/tab_lifecycle_unit.h"\n',
+    '#include "chrome/browser/resource_coordinator/tab_lifecycle_unit.h"\n' + CONTAINERS_H),
+    '  content::WebContents::CreateParams create_params(tab_strip_model_->profile());\n',
+    '  content::WebContents::CreateParams create_params(tab_strip_model_->profile());\n'
+    '  mast::KeepContainerOnDiscard(old_contents, &create_params);\n'))
+edit(K, "chrome/browser/resource_coordinator/BUILD.gn", lambda t: add_dep(t,
+    'source_set("impl") {', "//mast/browser/containers"))
+
+# Workspaces. Each is a window of its own and only the active one is on screen
+# (mast/browser/ui/mast_workspaces.h), so three things in Chromium must know:
+# session restore gives a restored window its workspace back, leaves the parked ones
+# hidden, and activates a window that is on screen;
+edit(K, "chrome/browser/sessions/session_restore.cc", lambda t: once(once(once(once(t,
+    '#include "chrome/browser/sessions/session_restore.h"\n',
+    '#include "chrome/browser/sessions/session_restore.h"\n' + WORKSPACE_HOOKS_H),
+    '    g_is_any_session_restored = true;\n    return browser_window;\n',
+    '    g_is_any_session_restored = true;\n'
+    '    mast::WorkspaceWindowRestored(browser_window, extra_data);\n'
+    '    return browser_window;\n'),
+    '    browser->GetWindow()->Show();\n'
+    '    BrowserInitState::From(browser)->set_is_session_restore(false);\n',
+    '    if (mast::ShowsRestoredWindow(browser)) {  // Mast: parked workspaces\n'
+    '      browser->GetWindow()->Show();\n'
+    '    }\n'
+    '    BrowserInitState::From(browser)->set_is_session_restore(false);\n'),
+    '    if (browser_to_activate) {\n      browser_to_activate->GetWindow()->Activate();\n    }\n',
+    '    browser_to_activate =\n'
+    '        mast::WorkspacesRestored(profile_, browser_to_activate);  // Mast\n'
+    '    if (browser_to_activate) {\n      browser_to_activate->GetWindow()->Activate();\n    }\n'))
+# and closing a workspace's window (the close button, Alt+F4) parks it with its tabs, or
+# quits Mast when it is the last window on screen, instead of closing it and losing the
+# workspace.
+edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/views/frame/browser_view.h"\n',
+    '#include "chrome/browser/ui/views/frame/browser_view.h"\n' + WORKSPACE_HOOKS_H),
+    '  if (tab_strip_view() && !tab_strip_view()->IsTabStripCloseable()) {\n'
+    '    return views::CloseRequestResult::kCannotClose;\n  }\n\n'
+    '  // Give beforeunload handlers, the user, or policy the chance to cancel the\n',
+    '  if (tab_strip_view() && !tab_strip_view()->IsTabStripCloseable()) {\n'
+    '    return views::CloseRequestResult::kCannotClose;\n  }\n\n'
+    '  // Mast: a workspace\'s window is parked, not closed.\n'
+    '  if (mast::WorkspaceCloseRequested(browser_)) {\n'
+    '    return views::CloseRequestResult::kCannotClose;\n  }\n\n'
+    '  // Give beforeunload handlers, the user, or policy the chance to cancel the\n'))
+
+# The menus. A tab's menu gets "Reopen in container" and "Move to workspace"; the new tab
+# button's menu gets "New container tab" and "Workspaces" (mast_container_ui.h). Each is a
+# submenu Mast builds and the menu owns.
+MAST_SUBMENUS = ('  // Mast: submenus added by mast/browser/ui/mast_container_ui.h.\n'
+                 '  std::vector<std::unique_ptr<ui::SimpleMenuModel>> mast_submenus_;\n')
+edit(K, "chrome/browser/ui/tabs/tab_menu_model.h", lambda t: once(t,
+    '  std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;\n',
+    '  std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;\n' + MAST_SUBMENUS))
+edit(K, "chrome/browser/ui/tabs/tab_menu_model.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/tabs/tab_menu_model.h"\n',
+    '#include "chrome/browser/ui/tabs/tab_menu_model.h"\n#include "mast/browser/ui/mast_container_ui.h"\n'),
+    '  // Separator Close Tab items\n',
+    '  mast_submenus_ = mast::AddTabMenuItems(this, tab_strip_, context_tab);\n\n'
+    '  // Separator Close Tab items\n'))
+# A submenu's own rows answer to the submenu, but whether its row in the tab's menu is
+# enabled is asked here, and TabStripModel doesn't expect ids it doesn't know.
+edit(K, "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"\n',
+    '#include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"\n#include "mast/browser/ui/mast_menu_ids.h"\n'),
+    'bool TabContextMenuController::IsCommandIdEnabled(int command_id) const {\n',
+    'bool TabContextMenuController::IsCommandIdEnabled(int command_id) const {\n'
+    '  if (mast::IsMastMenuRow(command_id)) {\n    return true;\n  }\n'))
+edit(K, "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h", lambda t: once(once(t,
+    '#include "base/memory/raw_ptr.h"\n',
+    '#include <memory>\n#include <vector>\n\n#include "base/memory/raw_ptr.h"\n'),
+    '  raw_ptr<BrowserWindowInterface> browser_;\n};\n',
+    '  raw_ptr<BrowserWindowInterface> browser_;\n' + MAST_SUBMENUS + '};\n'))
+edit(K, "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h"\n',
+    '#include "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h"\n#include "mast/browser/ui/mast_container_ui.h"\n'),
+    '  AddSeparator(ui::NORMAL_SEPARATOR);\n  AddNewSplitTabItem();\n}\n',
+    '  AddSeparator(ui::NORMAL_SEPARATOR);\n  AddNewSplitTabItem();\n'
+    '  mast_submenus_ = mast::AddNewTabButtonItems(this, browser_);\n}\n'))
+
+# A container tab wears a short line in its container's colour, under the title. (The tab
+# style file is the one-row patch's, so the hook lives there.)
+edit(R, "chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc", lambda t: once(once(t,
+    '#include "mast/common/mast_features.h"\n',
+    '#include "mast/browser/ui/mast_container_ui.h"\n#include "mast/common/mast_features.h"\n'),
+    '    PaintTabBackground(canvas, IsHoverAnimationActive(), std::nullopt);\n  }\n}\n',
+    '    PaintTabBackground(canvas, IsHoverAnimationActive(), std::nullopt);\n  }\n'
+    '  mast::PaintContainerMark(canvas, delegate_->GetView());\n}\n'))
 
 os.makedirs(WORK, exist_ok=True)
 json.dump(EDITS, open(os.path.join(WORK, "edits.json"), "w"), indent=1)

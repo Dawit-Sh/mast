@@ -54,6 +54,7 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/mast_theme.h"
 #include "mast/browser/mast_wallpapers.h"
+#include "mast/browser/webui/mast_spaces_handler.h"
 #include "mast/common/mast_features.h"
 #include "mast/common/mast_tab_bar_state.h"
 #include "mast/ui/color/mast_palette.h"
@@ -865,6 +866,7 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
   source->SetRequestFilter(
       base::BindRepeating([](const std::string& path) {
         return path.empty() || path == "index.html" || path == "welcome" ||
+               path == "spaces" ||
                base::StartsWith(path, "wallpaper-") ||
                base::StartsWith(path, "preset-");
       }),
@@ -908,6 +910,13 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
                                   preset ? preset->credit : "")));
               return;
             }
+            // Workspaces and containers (chrome://mast/spaces).
+            if (path == "spaces") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      SpacesPageHtml()));
+              return;
+            }
             // New tabs open the desktop; chrome://mast is the full blocklist.
             std::move(callback).Run(base::MakeRefCounted<base::RefCountedString>(
                 as_new_tab ? DesktopPageHtml(std::max(
@@ -919,6 +928,9 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
           as_new_tab, base::Unretained(profile->GetPrefs()),
           WallpaperPath(profile)));
   web_ui->AddMessageHandler(std::make_unique<MastHandler>(profile));
+  if (!as_new_tab) {
+    web_ui->AddMessageHandler(std::make_unique<MastSpacesHandler>());
+  }
 }
 
 MastUI::~MastUI() = default;

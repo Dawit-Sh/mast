@@ -1,0 +1,63 @@
+// Copyright 2026 The Mast Authors
+
+#ifndef MAST_BROWSER_WEBUI_MAST_SPACES_HANDLER_H_
+#define MAST_BROWSER_WEBUI_MAST_SPACES_HANDLER_H_
+
+#include "base/values.h"
+#include "components/prefs/pref_change_registrar.h"
+#include "content/public/browser/web_ui_message_handler.h"
+
+class BrowserWindowInterface;
+class Profile;
+
+namespace mast {
+
+// chrome://mast/spaces (resources/spaces.html): the page where workspaces and
+// containers are made, named, coloured, reordered and deleted, and where the
+// settings of stacks and split view are. Every message ends by sending the
+// page the whole state again ("mastSpaces"), and so does a change made
+// somewhere else (a menu, a shortcut) while the page is open.
+class MastSpacesHandler : public content::WebUIMessageHandler {
+ public:
+  MastSpacesHandler();
+  MastSpacesHandler(const MastSpacesHandler&) = delete;
+  MastSpacesHandler& operator=(const MastSpacesHandler&) = delete;
+  ~MastSpacesHandler() override;
+
+  // content::WebUIMessageHandler:
+  void RegisterMessages() override;
+  void OnJavascriptAllowed() override;
+  void OnJavascriptDisallowed() override;
+
+ private:
+  using Handler = void (MastSpacesHandler::*)(const base::ListValue&);
+  void On(const char* message, Handler handler);
+
+  Profile* profile();
+  // The window the page is in.
+  BrowserWindowInterface* browser();
+
+  void Send();
+
+  void HandleGet(const base::ListValue& args);
+  void HandleWorkspaceNew(const base::ListValue& args);
+  void HandleWorkspaceEdit(const base::ListValue& args);
+  void HandleWorkspaceMove(const base::ListValue& args);
+  void HandleWorkspaceSwitch(const base::ListValue& args);
+  void HandleWorkspaceDelete(const base::ListValue& args);
+  void HandleWorkspaceUndo(const base::ListValue& args);
+  void HandleWorkspaceKeys(const base::ListValue& args);
+  void HandleContainerNew(const base::ListValue& args);
+  void HandleContainerEdit(const base::ListValue& args);
+  void HandleContainerMove(const base::ListValue& args);
+  void HandleContainerDelete(const base::ListValue& args);
+  void HandleContainerOpen(const base::ListValue& args);
+  void HandleStacksAccordion(const base::ListValue& args);
+  void HandleSplitKeys(const base::ListValue& args);
+
+  PrefChangeRegistrar prefs_;
+};
+
+}  // namespace mast
+
+#endif  // MAST_BROWSER_WEBUI_MAST_SPACES_HANDLER_H_

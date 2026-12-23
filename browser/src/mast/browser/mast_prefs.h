@@ -49,6 +49,20 @@ inline bool IsShortcutKey(std::string_view key) {
          std::string_view("DEF").find(key[0]) == std::string_view::npos;
 }
 
+// Workspaces (mast/browser/ui/mast_workspaces.h): the list, in the user's
+// order, [{"id": "kqzmwrtb", "name": "Work", "icon": "", "color": 1}, ...];
+// the id of the one in front; and which keys switch between them:
+// "ctrl+shift" (the default), "ctrl+alt", "alt+shift" or "off". With those
+// held, 1 to 9 go to a workspace, "." to the next and "," to the previous.
+inline constexpr char kWorkspacesPref[] = "mast.workspaces";
+inline constexpr char kActiveWorkspacePref[] = "mast.workspaces.active";
+inline constexpr char kWorkspaceKeysPref[] = "mast.workspaces.keys";
+// Stacks and split view (mast/browser/ui/mast_stacks.h): whether only the
+// stack you are in stays open, and whether split view's Ctrl+F8 / Ctrl+F9
+// keys are on.
+inline constexpr char kStacksAccordionPref[] = "mast.stacks.accordion";
+inline constexpr char kSplitKeysPref[] = "mast.split.keys";
+
 // Profile prefs: Mast's own, and Mast's defaults for some of Chromium's. Called
 // last in RegisterProfilePrefs(), so every upstream pref is already registered.
 // (Blocks live in Local State instead; see MastBlocks.)
