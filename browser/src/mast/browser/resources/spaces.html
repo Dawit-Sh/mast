@@ -17,7 +17,8 @@
 .sp .tabs button.on { color: var(--text); }
 .sp .tabs button:focus:not(:focus-visible) { outline: none; }
 .sp .meta { color: var(--text-3); font-size: 12px; white-space: nowrap; }
-.sp section[hidden] { display: none; }
+/* The hidden attribute wins over the display rules below (the undo row is a flex row). */
+.sp [hidden] { display: none !important; }
 .sp .lede { margin: 0 0 16px; color: var(--text-2); max-width: 560px; }
 .sp .box { margin-top: 16px; padding: 6px 6px 8px; border-radius: 10px; background: var(--field); }
 .sp .box-h { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 4px; padding: 6px 6px 8px 12px; border-bottom: 1px solid var(--line); }

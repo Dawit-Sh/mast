@@ -14,6 +14,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "chrome/browser/ui/views/frame/top_container_view.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/toolbar/reload_button.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
@@ -36,8 +37,11 @@
 #include "mast/browser/ui/mast_workspace_button.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "mast/common/mast_features.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/views/layout/flex_layout_types.h"
+#include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 
 namespace mast {
@@ -101,6 +105,23 @@ void MaybeWelcome(BrowserWindowInterface* browser) {
 }
 
 }  // namespace
+
+bool IsOneRowFrameSpace(BrowserView* browser_view, const gfx::Point& point) {
+  if (!IsOneRowWindow() || !browser_view || !browser_view->GetTabStripVisible()) {
+    return false;
+  }
+  views::View* top = browser_view->top_container();
+  ToolbarView* toolbar = browser_view->toolbar();
+  if (!top || !toolbar || !toolbar->GetVisible() || toolbar->parent() != top) {
+    return false;
+  }
+  gfx::Point in_top(point);
+  views::View::ConvertPointToTarget(browser_view->parent(), top, &in_top);
+  // The row runs from the top of the window to the toolbar's lower edge.
+  const gfx::Rect bar = toolbar->bounds();
+  return in_top.y() >= 0 && in_top.y() < bar.bottom() &&
+         (in_top.x() < bar.x() || in_top.x() >= bar.right());
+}
 
 void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   // Customize's palette and backdrop, before the window first paints. Later

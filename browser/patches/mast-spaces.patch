@@ -263,15 +263,16 @@ diff -ruN a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab
 diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  // found in the LICENSE file.
  
  #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "mast/browser/ui/mast_one_row_toolbar.h"
 +#include "mast/browser/ui/mast_workspace_hooks.h"
  
  #include <stdint.h>
  
-@@ -4670,6 +4671,11 @@
+@@ -4670,6 +4672,11 @@
      return views::CloseRequestResult::kCannotClose;
    }
  
@@ -283,6 +284,18 @@ diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/vi
    // Give beforeunload handlers, the user, or policy the chance to cancel the
    // close before we hide the window below.
    if (!UnloadController::From(browser_)->HandleBeforeClose()) {
+@@ -4882,6 +4889,11 @@
+   // If the point's y coordinate is below the top of the topmost view and
+   // otherwise within the bounds of this view, the point is considered to be
+   // within the client area.
++#if BUILDFLAG(IS_WIN)
++  if (mast::IsOneRowFrameSpace(this, point)) {  // Mast: the window's buttons
++    return HTNOWHERE;
++  }
++#endif
+   gfx::Rect bounds_from_toolbar_top = bounds();
+   bounds_from_toolbar_top.Inset(gfx::Insets::TLBR(GetClientAreaTop(), 0, 0, 0));
+   if (bounds_from_toolbar_top.Contains(point)) {
 diff -ruN a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
 --- a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
 +++ b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc

@@ -1424,9 +1424,18 @@ edit(K, "chrome/browser/sessions/session_restore.cc", lambda t: once(once(once(o
 # and closing a workspace's window (the close button, Alt+F4) parks it with its tabs, or
 # quits Mast when it is the last window on screen, instead of closing it and losing the
 # workspace.
-edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(once(t,
+# (Also here, because a file can be edited by one patch only: on Windows the one-row window's
+# row ends under minimise, maximise and close. That end is the frame's, not the page's, so
+# the buttons hit-test as themselves and Windows 11 shows Snap Layouts: docs/WINDOWS.md.)
+edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(once(once(t,
     '#include "chrome/browser/ui/views/frame/browser_view.h"\n',
-    '#include "chrome/browser/ui/views/frame/browser_view.h"\n' + WORKSPACE_HOOKS_H),
+    '#include "chrome/browser/ui/views/frame/browser_view.h"\n'
+    '#include "mast/browser/ui/mast_one_row_toolbar.h"\n' + WORKSPACE_HOOKS_H),
+    '  gfx::Rect bounds_from_toolbar_top = bounds();\n',
+    '#if BUILDFLAG(IS_WIN)\n'
+    '  if (mast::IsOneRowFrameSpace(this, point)) {  // Mast: the window\'s buttons\n'
+    '    return HTNOWHERE;\n  }\n#endif\n'
+    '  gfx::Rect bounds_from_toolbar_top = bounds();\n'),
     '  if (tab_strip_view() && !tab_strip_view()->IsTabStripCloseable()) {\n'
     '    return views::CloseRequestResult::kCannotClose;\n  }\n\n'
     '  // Give beforeunload handlers, the user, or policy the chance to cancel the\n',
