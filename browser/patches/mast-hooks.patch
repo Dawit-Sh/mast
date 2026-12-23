@@ -14,6 +14,17 @@ diff -ruN a/chrome/app/bookmarks_strings.grdp b/chrome/app/bookmarks_strings.grd
    </message>
    <message name="IDS_BOOKMARK_BUBBLE_NAME_LABEL" desc="Text preceding the title of the page that was bookmarked" meaning="Name of an inanimate object">
      Name
+diff -ruN a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1043,6 +1043,7 @@
+   }
+ 
+   deps = [
++    "//mast/browser",
+     ":active_use_util",
+     ":after_startup_task_utils",
+     ":bad_message",
 diff -ruN a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 --- a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 +++ b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
@@ -64,17 +75,6 @@ diff -ruN a/chrome/browser/bookmarks/chrome_bookmark_client.cc b/chrome/browser/
  
    AddSuggestedSaveLocationProvider(shopping_save_location_provider_.get());
  
-diff -ruN a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
---- a/chrome/browser/BUILD.gn
-+++ b/chrome/browser/BUILD.gn
-@@ -1043,6 +1043,7 @@
-   }
- 
-   deps = [
-+    "//mast/browser",
-     ":active_use_util",
-     ":after_startup_task_utils",
-     ":bad_message",
 diff -ruN a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
@@ -160,6 +160,17 @@ diff -ruN a/chrome/browser/component_updater/registration.cc b/chrome/browser/co
  
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
    RegisterRecoveryImprovedComponent(cus, g_browser_process->local_state());
+diff -ruN a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
+--- a/chrome/browser/prefs/BUILD.gn
++++ b/chrome/browser/prefs/BUILD.gn
+@@ -57,6 +57,7 @@
+   ]
+ 
+   deps = [
++    "//mast/browser",
+     ":prefs",
+     ":util",
+     "//chrome/browser:browser_process",
 diff -ruN a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
 --- a/chrome/browser/prefs/browser_prefs.cc
 +++ b/chrome/browser/prefs/browser_prefs.cc
@@ -196,17 +207,6 @@ diff -ruN a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser
  }
  
  void RegisterUserProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
-diff -ruN a/chrome/browser/prefs/BUILD.gn b/chrome/browser/prefs/BUILD.gn
---- a/chrome/browser/prefs/BUILD.gn
-+++ b/chrome/browser/prefs/BUILD.gn
-@@ -57,6 +57,7 @@
-   ]
- 
-   deps = [
-+    "//mast/browser",
-     ":prefs",
-     ":util",
-     "//chrome/browser:browser_process",
 diff -ruN a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 --- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
@@ -281,6 +281,17 @@ diff -ruN a/chrome/browser/themes/theme_service.cc b/chrome/browser/themes/theme
    registry->RegisterIntegerPref(prefs::kUserColor, SK_ColorTRANSPARENT);
    registry->RegisterIntegerPref(
        prefs::kBrowserColorVariant,
+diff -ruN a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -238,6 +238,7 @@
+       "//ui/base/unowned_user_data",
+     ]
+     deps = [
++    "//chrome/app/theme:theme_resources",
+       "//chrome/app:generated_resources",
+       "//chrome/browser/favicon",
+       "//chrome/browser/profiles:profile",
 diff -ruN a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
@@ -297,17 +308,6 @@ diff -ruN a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/
    command_updater_->UpdateCommandEnabled(IDC_BOOKMARK_BAR_SUBMENU,
                                           common_enabled);
    command_updater_->UpdateCommandEnabled(IDC_BOOKMARK_BAR_SUBMENU_ALWAYS_SHOW,
-diff -ruN a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
---- a/chrome/browser/ui/BUILD.gn
-+++ b/chrome/browser/ui/BUILD.gn
-@@ -238,6 +238,7 @@
-       "//ui/base/unowned_user_data",
-     ]
-     deps = [
-+    "//chrome/app/theme:theme_resources",
-       "//chrome/app:generated_resources",
-       "//chrome/browser/favicon",
-       "//chrome/browser/profiles:profile",
 diff -ruN a/chrome/browser/ui/tab_ui_helper.cc b/chrome/browser/ui/tab_ui_helper.cc
 --- a/chrome/browser/ui/tab_ui_helper.cc
 +++ b/chrome/browser/ui/tab_ui_helper.cc
@@ -344,7 +344,37 @@ diff -ruN a/chrome/browser/ui/tab_ui_helper.cc b/chrome/browser/ui/tab_ui_helper
 diff -ruN a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -2201,7 +2201,7 @@
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/toolbar/app_menu_model.h"
++#include "mast/browser/ui/mast_container_ui.h"
++#include "mast/browser/ui/mast_menu_ids.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -1284,6 +1286,10 @@
+ }
+ 
+ void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {
++  if (command_id == mast::kSpacesMenuRow) {
++    mast::ShowSpacesPage(browser_);
++    return;
++  }
+   GlobalError* error =
+       GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
+           ->GetGlobalErrorByMenuItemCommandID(command_id);
+@@ -2063,6 +2069,9 @@
+ }
+ 
+ bool AppMenuModel::IsCommandIdEnabled(int command_id) const {
++  if (command_id == mast::kSpacesMenuRow) {
++    return true;
++  }
+   GlobalError* error =
+       GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile())
+           ->GetGlobalErrorByMenuItemCommandID(command_id);
+@@ -2201,7 +2210,7 @@
  
    AddSeparator(ui::NORMAL_SEPARATOR);
  
@@ -353,6 +383,19 @@ diff -ruN a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/tool
    sub_menus_.push_back(std::make_unique<ProfileSubMenuModel>(
        this, browser()->GetProfile(),
        BrowserWindow::FromBrowser(browser())->GetColorProvider()));
+@@ -2504,6 +2513,12 @@
+ #endif
+ #endif
+ 
++  if (!browser_->GetProfile()->IsOffTheRecord()) {
++    AddItemWithIcon(mast::kSpacesMenuRow, u"Workspaces and containers",
++                    ui::ImageModel::FromVectorIcon(
++                        kGridViewIcon, ui::kColorMenuIcon,
++                        ui::SimpleMenuModel::kDefaultIconSize));
++  }
+   AddItemWithStringIdAndVectorIcon(
+       this, IDC_OPTIONS, IDS_SETTINGS,
+       features::IsRoundedIconsEnabled() ? kSettingsIcon : kSettingsMenuOldIcon);
 diff -ruN a/chrome/browser/ui/toolbar/bookmark_sub_menu_model.cc b/chrome/browser/ui/toolbar/bookmark_sub_menu_model.cc
 --- a/chrome/browser/ui/toolbar/bookmark_sub_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/bookmark_sub_menu_model.cc

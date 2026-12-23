@@ -16,6 +16,13 @@ inline constexpr int kWorkspaceMenuRow = 59002;
 inline constexpr int kStackMenuRow = 59003;
 inline constexpr int kMastMenuRowLast = 59099;
 
+// "Workspaces and containers" in the main menu: opens chrome://mast/spaces.
+// AppMenuModel runs it itself (it isn't one of Chromium's commands). The main
+// menu reads every id from 57344 (IDC_FIRST_UNBOUNDED_MENU) up as a bookmark,
+// a recent tab or a tab group, so this one sits below that, in a gap no
+// Chromium command uses (56000 to 57306 at Chromium 159).
+inline constexpr int kSpacesMenuRow = 56900;
+
 constexpr bool IsMastMenuRow(int command_id) {
   return command_id >= kMastMenuRowFirst && command_id <= kMastMenuRowLast;
 }

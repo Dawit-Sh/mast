@@ -2,6 +2,7 @@
 
 #include "mast/browser/ui/mast_one_row_toolbar.h"
 
+#include <memory>
 #include <optional>
 
 #include "base/functional/bind.h"
@@ -32,6 +33,7 @@
 #include "mast/browser/ui/mast_tab_bar.h"
 #include "mast/browser/ui/mast_update_check.h"
 #include "mast/browser/ui/mast_widevine.h"
+#include "mast/browser/ui/mast_workspace_button.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "mast/common/mast_features.h"
 #include "ui/gfx/geometry/size.h"
@@ -145,6 +147,20 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
       views::kFlexBehaviorKey,
       views::FlexSpecification(views::MinimumFlexSizeRule::kPreferred,
                                views::MaximumFlexSizeRule::kPreferred));
+
+  // The workspace this window is, before the back button: a dot in its
+  // colour, the list on a click. Hidden until there is a workspace
+  // (mast_workspace_button.h). Not in a private window.
+  if (!browser->GetProfile()->IsOffTheRecord()) {
+    ToolbarButtonProvider* buttons = toolbar;
+    views::View* back = buttons->GetBackButton();
+    const std::optional<size_t> before =
+        back ? toolbar->GetIndexOf(back) : std::nullopt;
+    if (before) {
+      toolbar->AddChildViewAt(std::make_unique<MastWorkspaceButton>(browser),
+                              *before);
+    }
+  }
 
   // back, address, forward (the design's ← [ address ☆ ] →), then the rest
   // (extensions, downloads, the menu). Forward starts before the address bar,

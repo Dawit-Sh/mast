@@ -1,0 +1,361 @@
+diff -ruN a/chrome/browser/resource_coordinator/BUILD.gn b/chrome/browser/resource_coordinator/BUILD.gn
+--- a/chrome/browser/resource_coordinator/BUILD.gn
++++ b/chrome/browser/resource_coordinator/BUILD.gn
+@@ -86,6 +86,7 @@
+   public_deps = [ ":resource_coordinator" ]
+ 
+   deps = [
++    "//mast/browser/containers",
+     ":mojo_bindings",
+     ":mojo_bindings__generator",
+     ":mojo_bindings_shared",
+diff -ruN a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
+--- a/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
++++ b/chrome/browser/resource_coordinator/tab_lifecycle_unit.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/resource_coordinator/tab_lifecycle_unit.h"
++#include "mast/browser/containers/mast_containers.h"
+ 
+ #include <memory>
+ #include <optional>
+@@ -272,6 +273,7 @@
+     uint64_t tab_memory_footprint_estimate) {
+   content::WebContents* const old_contents = web_contents();
+   content::WebContents::CreateParams create_params(tab_strip_model_->profile());
++  mast::KeepContainerOnDiscard(old_contents, &create_params);
+   // TODO(fdoray): Consider setting |initially_hidden| to true when the tab is
+   // OCCLUDED. Will require checking that the tab reload correctly when it
+   // becomes VISIBLE.
+diff -ruN a/chrome/browser/sessions/BUILD.gn b/chrome/browser/sessions/BUILD.gn
+--- a/chrome/browser/sessions/BUILD.gn
++++ b/chrome/browser/sessions/BUILD.gn
+@@ -83,6 +83,7 @@
+   ]
+ 
+   deps = [
++    "//mast/browser/containers",
+     "//chrome/browser:buildflags",
+     "//chrome/browser/glic",
+     "//chrome/browser/lifetime",
+diff -ruN a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/sessions/session_restore.h"
++#include "mast/browser/ui/mast_workspace_hooks.h"
+ 
+ #include <stddef.h>
+ 
+@@ -1018,6 +1019,8 @@
+     ash::BootTimesRecorder::Get()->AddLoginTimeMarker(
+         "SessionRestore-CreatingTabs-End", false);
+ #endif
++    browser_to_activate =
++        mast::WorkspacesRestored(profile_, browser_to_activate);  // Mast
+     if (browser_to_activate) {
+       browser_to_activate->GetWindow()->Activate();
+     }
+@@ -1426,6 +1429,7 @@
+         waap::CreateBrowserWindowAndRecordCreationSource(
+             std::move(params), waap::NewWindowCreationSource::kSessionRestore);
+     g_is_any_session_restored = true;
++    mast::WorkspaceWindowRestored(browser_window, extra_data);
+     return browser_window;
+   }
+ 
+@@ -1441,7 +1445,9 @@
+       return;
+     }
+ 
+-    browser->GetWindow()->Show();
++    if (mast::ShowsRestoredWindow(browser)) {  // Mast: parked workspaces
++      browser->GetWindow()->Show();
++    }
+     BrowserInitState::From(browser)->set_is_session_restore(false);
+   }
+ 
+diff -ruN a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/sessions/session_service_base.h"
++#include "mast/browser/containers/mast_containers.h"
++#include "mast/browser/ui/mast_workspace_hooks.h"
+ 
+ #include <stddef.h>
+ 
+@@ -281,6 +283,9 @@
+   }
+   SetTabWindow(session_tab_helper->window_id(),
+                session_tab_helper->session_id());
++  if (auto mast_container = mast::ContainerSessionCommand(contents)) {
++    ScheduleCommand(std::move(mast_container));
++  }
+   std::string app_id = apps::GetAppIdForWebContents(contents);
+   if (!app_id.empty()) {
+     SetTabExtensionAppID(session_tab_helper->window_id(),
+@@ -619,6 +624,9 @@
+   const SessionID session_id(session_tab_helper->session_id());
+   command_storage_manager()->AppendRebuildCommand(
+       sessions::CreateSetTabWindowCommand(window_id, session_id));
++  if (auto mast_container = mast::ContainerSessionCommand(tab)) {
++    command_storage_manager()->AppendRebuildCommand(std::move(mast_container));
++  }
+ 
+   const int current_index = tab->GetController().GetCurrentEntryIndex();
+   const int min_index =
+@@ -794,6 +802,10 @@
+             base::NumberToString(controller->GetUncollapsedWidth())));
+   }
+ 
++  if (auto mast_workspace = mast::WorkspaceSessionCommand(browser)) {
++    command_storage_manager()->AppendRebuildCommand(std::move(mast_workspace));
++  }
++
+   int index = 0;
+   for (const tabs::TabInterface* tab_interface : *tab_strip) {
+     WebContents* tab = tab_interface->GetContents();
+diff -ruN a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -487,6 +487,7 @@
+     sources = [ "browser_tabrestore.cc" ]
+     public_deps = [ ":browser_tabrestore" ]
+     deps = [
++    "//mast/browser/containers",
+       ":browser_window_header",
+       ":tab_ui_helper",
+       "//base",
+@@ -547,6 +548,7 @@
+     sources = [ "browser_live_tab_context.cc" ]
+     public_deps = [ ":browser_live_tab_context" ]
+     deps = [
++    "//mast/browser/containers",
+       ":browser_commands",
+       ":browser_init_state",
+       ":browser_tab_strip",
+diff -ruN a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_live_tab_context.h"
++#include "mast/browser/containers/mast_containers.h"
++#include "mast/browser/ui/mast_workspace_hooks.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -201,6 +203,7 @@
+   tabs::TabInterface* const tab = tab_strip_model_->GetTabAtIndex(index);
+ 
+   glic::PopulateGlicExtraData(tab, &extra_data);
++  mast::AddContainerExtraData(tab->GetContents(), &extra_data);
+   if (auto* contextual_tasks_controller =
+           contextual_tasks::ContextualTasksPanelController::From(
+               &browser_.get())) {
+@@ -231,6 +234,7 @@
+     }
+   }
+ 
++  mast::AddWorkspaceExtraData(&browser_.get(), &data);
+   return data;
+ }
+ 
+@@ -580,6 +584,7 @@
+ 
+   BrowserWindowInterface* browser =
+       CreateBrowserWindow(std::move(*create_params));
++  mast::WorkspaceWindowRestored(browser, extra_data);
+ 
+   return BrowserLiveTabContext::From(browser);
+ }
+diff -ruN a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_tabrestore.h"
++#include "mast/browser/containers/mast_containers.h"
+ 
+ #include <map>
+ #include <memory>
+@@ -72,6 +73,8 @@
+       content::CreateMapWithDefaultSessionStorageNamespace(
+           browser->GetProfile(), session_storage_namespace);
+   WebContents::CreateParams create_params(browser->GetProfile());
++  mast::RestoreContainer(browser->GetProfile(), navigations,
++                         selected_navigation, extra_data, &create_params);
+   create_params.initially_hidden = initially_hidden;
+   create_params.desired_renderer_state =
+       WebContents::CreateParams::kNoRendererProcess;
+diff -ruN a/chrome/browser/ui/navigator/BUILD.gn b/chrome/browser/ui/navigator/BUILD.gn
+--- a/chrome/browser/ui/navigator/BUILD.gn
++++ b/chrome/browser/ui/navigator/BUILD.gn
+@@ -42,6 +42,7 @@
+   ]
+ 
+   deps = [
++    "//mast/browser/containers",
+     ":navigator",
+     "//base",
+     "//chrome/browser:browser_about_handler",
+diff -ruN a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
+--- a/chrome/browser/ui/navigator/browser_navigator.cc
++++ b/chrome/browser/ui/navigator/browser_navigator.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/navigator/browser_navigator.h"
++#include "mast/browser/containers/mast_containers.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -584,6 +585,9 @@
+       params.opener ? params.opener->GetSiteInstance()
+                     : tab_util::GetSiteInstanceForNewTab(
+                           params.browser->GetProfile(), url);
++  mast::KeepContainer(params.browser->GetProfile(), url, !!params.opener,
++                      params.source_site_instance.get(), params.source_contents,
++                      &initial_site_instance_for_new_contents);
+ 
+   WebContents::CreateParams create_params(
+       params.browser->GetProfile(), initial_site_instance_for_new_contents);
+diff -ruN a/chrome/browser/ui/tabs/tab_menu_model.cc b/chrome/browser/ui/tabs/tab_menu_model.cc
+--- a/chrome/browser/ui/tabs/tab_menu_model.cc
++++ b/chrome/browser/ui/tabs/tab_menu_model.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/tabs/tab_menu_model.h"
++#include "mast/browser/ui/mast_container_ui.h"
+ 
+ #include <memory>
+ #include <optional>
+@@ -681,6 +682,8 @@
+   }
+ #endif
+ 
++  mast_submenus_ = mast::AddTabMenuItems(this, tab_strip_, context_tab);
++
+   // Separator Close Tab items
+   AddSeparator(ui::NORMAL_SEPARATOR);
+   AddItemWithStringId(TabStripModel::CommandCloseTab, IDS_TAB_CXMENU_CLOSETAB);
+diff -ruN a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab_menu_model.h
+--- a/chrome/browser/ui/tabs/tab_menu_model.h
++++ b/chrome/browser/ui/tabs/tab_menu_model.h
+@@ -108,6 +108,8 @@
+   std::unique_ptr<ui::SimpleMenuModel> glic_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> contextual_tasks_tab_sub_menu_model_;
+   std::unique_ptr<ui::SimpleMenuModel> send_tab_to_self_submenu_;
++  // Mast: submenus added by mast/browser/ui/mast_container_ui.h.
++  std::vector<std::unique_ptr<ui::SimpleMenuModel>> mast_submenus_;
+ 
+   // `tab_strip_` needs to outlive this class.
+   raw_ptr<TabStripModel> tab_strip_;
+diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "mast/browser/ui/mast_workspace_hooks.h"
+ 
+ #include <stdint.h>
+ 
+@@ -4670,6 +4671,11 @@
+     return views::CloseRequestResult::kCannotClose;
+   }
+ 
++  // Mast: a workspace's window is parked, not closed.
++  if (mast::WorkspaceCloseRequested(browser_)) {
++    return views::CloseRequestResult::kCannotClose;
++  }
++
+   // Give beforeunload handlers, the user, or policy the chance to cancel the
+   // close before we hide the window below.
+   if (!UnloadController::From(browser_)->HandleBeforeClose()) {
+diff -ruN a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
+--- a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
++++ b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h"
++#include "mast/browser/ui/mast_container_ui.h"
+ 
+ #include <optional>
+ #include <string>
+@@ -52,6 +53,7 @@
+ 
+   AddSeparator(ui::NORMAL_SEPARATOR);
+   AddNewSplitTabItem();
++  mast_submenus_ = mast::AddNewTabButtonItems(this, browser_);
+ }
+ 
+ NewTabButtonMenuModel::~NewTabButtonMenuModel() = default;
+diff -ruN a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h
+--- a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h
++++ b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.h
+@@ -5,6 +5,9 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_TABS_SHARED_NEW_TAB_BUTTON_MENU_MODEL_H_
+ #define CHROME_BROWSER_UI_VIEWS_TABS_SHARED_NEW_TAB_BUTTON_MENU_MODEL_H_
+ 
++#include <memory>
++#include <vector>
++
+ #include "base/memory/raw_ptr.h"
+ #include "ui/base/interaction/element_identifier.h"
+ #include "ui/menus/simple_menu_model.h"
+@@ -33,6 +36,8 @@
+   void AddNewSplitTabItem();
+ 
+   raw_ptr<BrowserWindowInterface> browser_;
++  // Mast: submenus added by mast/browser/ui/mast_container_ui.h.
++  std::vector<std::unique_ptr<ui::SimpleMenuModel>> mast_submenus_;
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEWS_TABS_SHARED_NEW_TAB_BUTTON_MENU_MODEL_H_
+diff -ruN a/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc b/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc
+--- a/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.h"
++#include "mast/browser/ui/mast_menu_ids.h"
+ 
+ #include "chrome/browser/ui/tabs/tab_menu_model.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+@@ -66,6 +67,9 @@
+ }
+ 
+ bool TabContextMenuController::IsCommandIdEnabled(int command_id) const {
++  if (mast::IsMastMenuRow(command_id)) {
++    return true;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   if (extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(command_id)) {
+     if (tab_menu_model_ && tab_menu_model_->extension_items()) {
+diff -ruN a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -5829,6 +5829,10 @@
+       // as long as they preserve the guest's StoragePartition.
+       site_instance =
+           SiteInstance::CreateForGuest(GetBrowserContext(), partition_config);
++    } else if (source_site_instance->IsFixedStoragePartition()) {
++      // Mast: tab containers (mast/browser/containers/mast_containers.h).
++      site_instance = SiteInstance::CreateForFixedStoragePartition(
++          GetBrowserContext(), GURL(), partition_config);
+     } else {
+       site_instance = SiteInstance::Create(GetBrowserContext());
+     }

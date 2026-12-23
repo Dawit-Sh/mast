@@ -256,6 +256,29 @@ edit(H, "chrome/browser/ui/toolbar/app_menu_model.cc", lambda t: once(t,
     '#if 0  // Mast: no profile row; profiles are hidden for now.\n'
     '  sub_menus_.push_back(std::make_unique<ProfileSubMenuModel>(\n'))
 
+# "Workspaces and containers" in the main menu, above Settings: opens chrome://mast/spaces
+# (mast/browser/ui/mast_container_ui.h). Not one of Chromium's commands, so the menu's model
+# answers for it and runs it itself.
+edit(H, "chrome/browser/ui/toolbar/app_menu_model.cc", lambda t: once(once(once(once(t,
+    '#include "chrome/browser/ui/toolbar/app_menu_model.h"\n',
+    '#include "chrome/browser/ui/toolbar/app_menu_model.h"\n'
+    '#include "mast/browser/ui/mast_container_ui.h"\n#include "mast/browser/ui/mast_menu_ids.h"\n'),
+    'void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {\n',
+    'void AppMenuModel::ExecuteCommand(int command_id, int event_flags) {\n'
+    '  if (command_id == mast::kSpacesMenuRow) {\n'
+    '    mast::ShowSpacesPage(browser_);\n    return;\n  }\n'),
+    'bool AppMenuModel::IsCommandIdEnabled(int command_id) const {\n',
+    'bool AppMenuModel::IsCommandIdEnabled(int command_id) const {\n'
+    '  if (command_id == mast::kSpacesMenuRow) {\n    return true;\n  }\n'),
+    '  AddItemWithStringIdAndVectorIcon(\n      this, IDC_OPTIONS, IDS_SETTINGS,\n',
+    '  if (!browser_->GetProfile()->IsOffTheRecord()) {\n'
+    '    AddItemWithIcon(mast::kSpacesMenuRow, u"Workspaces and containers",\n'
+    '                    ui::ImageModel::FromVectorIcon(\n'
+    '                        kGridViewIcon, ui::kColorMenuIcon,\n'
+    '                        ui::SimpleMenuModel::kDefaultIconSize));\n'
+    '  }\n'
+    '  AddItemWithStringIdAndVectorIcon(\n      this, IDC_OPTIONS, IDS_SETTINGS,\n'))
+
 # The one-row window's toolbar (mast_one_row_layout.h) is exactly as wide as it wants to be.
 # The extensions area and the pinned actions (downloads) slide their size in while their
 # icons change, and report that in-between size as what they want, so a new extension icon
@@ -779,6 +802,7 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_container_ui.cc",\n      "//mast/browser/ui/mast_container_ui.h",\n'
     '      "//mast/browser/ui/mast_menu_ids.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
+    '      "//mast/browser/ui/mast_workspace_button.cc",\n      "//mast/browser/ui/mast_workspace_button.h",\n'
     '      "//mast/browser/ui/mast_workspace_hooks.h",\n'
     '      "//mast/browser/ui/mast_workspaces.cc",\n      "//mast/browser/ui/mast_workspaces.h",\n'),
     'source_set("internal") {', "//mast/common"),

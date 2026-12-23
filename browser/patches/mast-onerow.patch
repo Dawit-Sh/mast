@@ -23,10 +23,12 @@ diff -ruN a/chrome/browser/infobars/confirm_infobar_creation_allowlist.h b/chrom
 diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/ui/browser_window/internal/BUILD.gn
 --- a/chrome/browser/ui/browser_window/internal/BUILD.gn
 +++ b/chrome/browser/ui/browser_window/internal/BUILD.gn
-@@ -13,6 +13,15 @@
+@@ -13,6 +13,17 @@
      "profile_browser_collection.cc",
    ]
    deps = [
++    "//components/sessions",
++    "//mast/browser/containers",
 +    "//services/network/public/cpp",
 +    "//third_party/widevine/cdm:buildflags",
 +    "//ui/gfx/geometry",
@@ -39,7 +41,7 @@ diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/
      "//base",
      "//chrome/browser:browser_process",
      "//chrome/browser:global_features",
-@@ -66,6 +75,17 @@
+@@ -66,6 +77,27 @@
        "create_browser_window_non_android.cc",
        "desktop_browser_window_capabilities.cc",
        "embedder_browser_window_features.cc",
@@ -54,6 +56,16 @@ diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/
 +      "//mast/browser/ui/mast_update_check.cc",
 +      "//mast/browser/ui/mast_update_check.h",
 +      "//mast/browser/ui/mast_infobar.h",
++      "//mast/browser/ui/mast_container_ui.cc",
++      "//mast/browser/ui/mast_container_ui.h",
++      "//mast/browser/ui/mast_menu_ids.h",
++      "//mast/browser/ui/mast_stacks.cc",
++      "//mast/browser/ui/mast_stacks.h",
++      "//mast/browser/ui/mast_workspace_button.cc",
++      "//mast/browser/ui/mast_workspace_button.h",
++      "//mast/browser/ui/mast_workspace_hooks.h",
++      "//mast/browser/ui/mast_workspaces.cc",
++      "//mast/browser/ui/mast_workspaces.h",
        "global_browser_collection_platform_delegate_non_android.cc",
      ]
      public_deps = [ "//chrome/browser/ui:browser_live_tab_context" ]
@@ -110,6 +122,45 @@ diff -ruN a/chrome/browser/ui/tabs/tab_favicon_theming.cc b/chrome/browser/ui/ta
    return favicon::ThemeFavicon(
        source, color_provider.GetColor(kColorToolbarButtonIcon),
        color_provider.GetColor(kColorTabBackgroundActiveFrameActive),
+diff -ruN a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1229,9 +1229,18 @@
+ }
+ 
+ source_set("themed_background_impl") {
+-  sources = [ "themed_background.cc" ]
++  sources = [
++    "themed_background.cc",
++    "//mast/browser/ui/mast_wallpaper.cc",
++    "//mast/browser/ui/mast_wallpaper.h",
++  ]
+   public_deps = [ ":themed_background" ]
+   deps = [
++    "//ui/gfx/codec",
++    "//content/public/browser",
++    "//ui/views/controls/webview",
++    "//ui/display",
++    "//mast/common",
+     ":top_container_view",
+     "//base",
+     "//chrome/app/theme:theme_resources",
+@@ -3026,6 +3035,7 @@
+     "//ui/views",
+   ]
+   deps = [
++    "//mast/common",
+     ":custom_corners",
+     ":custom_corners_background",
+     ":custom_floating_corner",
+@@ -3298,6 +3308,7 @@
+   sources = [ "browser_widget.cc" ]
+   public_deps = [ ":browser_widget" ]
+   deps = [
++    "//mast/common",
+     ":browser_frame_view",
+     ":browser_native_widget",
+     ":browser_native_widget_factory",
 diff -ruN a/chrome/browser/ui/views/frame/browser_frame_view.cc b/chrome/browser/ui/views/frame/browser_frame_view.cc
 --- a/chrome/browser/ui/views/frame/browser_frame_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view.cc
@@ -156,45 +207,6 @@ diff -ruN a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/
    }
  
  #if BUILDFLAG(IS_CHROMEOS)
-diff -ruN a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
---- a/chrome/browser/ui/views/frame/BUILD.gn
-+++ b/chrome/browser/ui/views/frame/BUILD.gn
-@@ -1229,9 +1229,18 @@
- }
- 
- source_set("themed_background_impl") {
--  sources = [ "themed_background.cc" ]
-+  sources = [
-+    "themed_background.cc",
-+    "//mast/browser/ui/mast_wallpaper.cc",
-+    "//mast/browser/ui/mast_wallpaper.h",
-+  ]
-   public_deps = [ ":themed_background" ]
-   deps = [
-+    "//ui/gfx/codec",
-+    "//content/public/browser",
-+    "//ui/views/controls/webview",
-+    "//ui/display",
-+    "//mast/common",
-     ":top_container_view",
-     "//base",
-     "//chrome/app/theme:theme_resources",
-@@ -3026,6 +3035,7 @@
-     "//ui/views",
-   ]
-   deps = [
-+    "//mast/common",
-     ":custom_corners",
-     ":custom_corners_background",
-     ":custom_floating_corner",
-@@ -3298,6 +3308,7 @@
-   sources = [ "browser_widget.cc" ]
-   public_deps = [ ":browser_widget" ]
-   deps = [
-+    "//mast/common",
-     ":browser_frame_view",
-     ":browser_native_widget",
-     ":browser_native_widget_factory",
 diff -ruN a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
@@ -442,16 +454,17 @@ diff -ruN a/chrome/browser/ui/views/tabs/common/BUILD.gn b/chrome/browser/ui/vie
 diff -ruN a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 --- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 +++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  
  #include "chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h"
  
++#include "mast/browser/ui/mast_container_ui.h"
 +#include "mast/common/mast_features.h"
 +
  #include <algorithm>
  #include <cmath>
  #include <utility>
-@@ -89,7 +91,8 @@
+@@ -89,7 +92,8 @@
  
    // Selected, hover, and inactive tab fills are a detached squarcle tab.
    if (path_type == TabStyle::PathType::kHighlight ||
@@ -461,7 +474,7 @@ diff -ruN a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/
      float top_left_corner_radius = content_corner_radius;
      float top_right_corner_radius = content_corner_radius;
      float bottom_left_corner_radius = content_corner_radius;
-@@ -114,6 +117,12 @@
+@@ -114,6 +118,12 @@
                  GetLayoutConstant(LayoutConstant::kTabStripPadding) * scale;
  
      float right = aligned_bounds.right() - extension_corner_radius;
@@ -474,7 +487,15 @@ diff -ruN a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/
      const int bottom = top + tab_height;
  
      BrowserFrameView* const browser_frame_view =
-@@ -758,7 +767,9 @@
+@@ -374,6 +384,7 @@
+   } else {
+     PaintTabBackground(canvas, IsHoverAnimationActive(), std::nullopt);
+   }
++  mast::PaintContainerMark(canvas, delegate_->GetView());
+ }
+ 
+ void HorizontalTabStyleViews::PaintTabBackgroundWithImages(
+@@ -758,7 +769,9 @@
                  widget->ShouldPaintAsActive() ? kColorTabStrokeFrameActive
                                                : kColorTabStrokeFrameInactive);
  
@@ -485,7 +506,7 @@ diff -ruN a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/
    PaintSeparators(canvas);
  }
  
-@@ -855,6 +866,9 @@
+@@ -855,6 +868,9 @@
  }
  
  void HorizontalTabStyleViews::PaintSeparators(gfx::Canvas* canvas) const {
@@ -676,6 +697,17 @@ diff -ruN a/chrome/browser/ui/views/tabs/z_orderable_tab_container_element.cc b/
      z_value |= kGroupView;
    }
  
+diff -ruN a/chrome/browser/ui/views/webid/BUILD.gn b/chrome/browser/ui/views/webid/BUILD.gn
+--- a/chrome/browser/ui/views/webid/BUILD.gn
++++ b/chrome/browser/ui/views/webid/BUILD.gn
+@@ -41,6 +41,7 @@
+   ]
+ 
+   deps = [
++    "//mast/common",
+     "//base",
+     "//chrome/browser/actor",
+     "//chrome/browser/image_fetcher",
 diff -ruN a/chrome/browser/ui/views/webid/account_selection_bubble_view.cc b/chrome/browser/ui/views/webid/account_selection_bubble_view.cc
 --- a/chrome/browser/ui/views/webid/account_selection_bubble_view.cc
 +++ b/chrome/browser/ui/views/webid/account_selection_bubble_view.cc
@@ -716,14 +748,3 @@ diff -ruN a/chrome/browser/ui/views/webid/account_selection_bubble_view.cc b/chr
    }
    proposed_bubble_bounds.AdjustToFit(web_contents_bounds);
  
-diff -ruN a/chrome/browser/ui/views/webid/BUILD.gn b/chrome/browser/ui/views/webid/BUILD.gn
---- a/chrome/browser/ui/views/webid/BUILD.gn
-+++ b/chrome/browser/ui/views/webid/BUILD.gn
-@@ -41,6 +41,7 @@
-   ]
- 
-   deps = [
-+    "//mast/common",
-     "//base",
-     "//chrome/browser/actor",
-     "//chrome/browser/image_fetcher",

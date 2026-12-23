@@ -112,12 +112,18 @@ base::DictValue ToValue(const Workspace& workspace) {
       .Set("color", workspace.color);
 }
 
+base::RepeatingClosureList& Changed() {
+  static base::NoDestructor<base::RepeatingClosureList> list;
+  return *list;
+}
+
 void SaveList(Profile* profile, const std::vector<Workspace>& workspaces) {
   base::ListValue list;
   for (const Workspace& workspace : workspaces) {
     list.Append(ToValue(workspace));
   }
   profile->GetPrefs()->SetList(kWorkspacesPref, std::move(list));
+  Changed().Notify();
 }
 
 std::string NewId(const std::vector<Workspace>& taken) {
@@ -201,6 +207,7 @@ class WorkspaceState : public BrowserCollectionObserver, public ProfileObserver 
       session->AddWindowExtraData(browser->GetSessionID(),
                                   kWorkspaceExtraDataKey, id);
     }
+    Changed().Notify();
   }
 
   // The window is about to be closed by Mast itself, tabs and all.
@@ -262,6 +269,7 @@ class WorkspaceState : public BrowserCollectionObserver, public ProfileObserver 
 
   void SetActive(const std::string& id) {
     profile_->GetPrefs()->SetString(kActiveWorkspacePref, id);
+    Changed().Notify();
   }
 
   // Shows `target` (a workspace's window) and parks the workspace window that
@@ -954,6 +962,11 @@ bool UndoDeleteWorkspace(Profile* profile) {
       workspace);
   SaveList(profile, workspaces);
   return true;
+}
+
+base::CallbackListSubscription AddWorkspacesChangedCallback(
+    base::RepeatingClosure callback) {
+  return Changed().Add(std::move(callback));
 }
 
 void AttachWorkspaces(BrowserWindowInterface* browser) {

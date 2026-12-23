@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "base/callback_list.h"
+#include "base/functional/callback.h"
 #include "components/tabs/public/tab_interface.h"
 #include "mast/browser/ui/mast_workspace_hooks.h"
 #include "ui/menus/simple_menu_model.h"
@@ -92,6 +94,11 @@ void DeleteWorkspace(Profile* profile, const std::string& id);
 // The workspace UndoDeleteWorkspace would bring back, if there is one.
 std::optional<Workspace> DeletedWorkspace(Profile* profile);
 bool UndoDeleteWorkspace(Profile* profile);
+
+// Runs `callback` whenever the list, the workspace in front, or which window
+// is which workspace's changes (the toolbar's button listens).
+base::CallbackListSubscription AddWorkspacesChangedCallback(
+    base::RepeatingClosure callback);
 
 // Starts workspaces for a normal window (from OnBrowserWindowReady): the
 // keyboard shortcuts, and what keeps one workspace in front.
