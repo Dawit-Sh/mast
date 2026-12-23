@@ -25,6 +25,7 @@
 #include "base/timer/timer.h"
 #include "base/values.h"
 #include "base/version.h"
+#include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "mast/browser/ui/mast_infobar.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -148,6 +149,7 @@ class Checker {
           }
           installed.version =
               std::string(base::TrimWhitespaceASCII(version, base::TRIM_ALL));
+#if BUILDFLAG(IS_LINUX)
           // A .deb or .rpm under /opt: the system updates it where Mast's
           // package source works (apt, dnf). zypper can't read it (it won't
           // fetch packages from another host than its metadata), so openSUSE
@@ -165,6 +167,11 @@ class Checker {
           installed.check = !nix && !((base::StartsWith(dir.value(), "/opt/") ||
                                        base::StartsWith(dir.value(), "/usr/")) &&
                                       system_updates);
+#else
+          // Windows: no update check yet (docs/WINDOWS.md, "Updates"). The bar
+          // below offers the Linux installer's command.
+          installed.check = false;
+#endif
           return installed;
         }),
         base::BindOnce(&Checker::OnInstalled, base::Unretained(this)));

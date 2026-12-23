@@ -235,6 +235,51 @@ function pixels(path) {
 	return { w, h, data: out };
 }
 
+// Windows keeps an app's icon as one .ico holding every size. From PNGs this script already
+// wrote: 32-bit bitmaps up to 128 px and the 256 as the PNG itself, the way Chromium's own
+// icons are packed.
+function ico(path, pngs) {
+	const images = pngs.map((file) => {
+		const { w, h, data } = pixels(file);
+		if (w >= 256) return { w, bytes: readFileSync(file) };
+		const header = Buffer.alloc(40);
+		header.writeUInt32LE(40, 0);
+		header.writeInt32LE(w, 4);
+		header.writeInt32LE(h * 2, 8); // the colour rows plus the 1-bit mask's
+		header.writeUInt16LE(1, 12);
+		header.writeUInt16LE(32, 14);
+		const colour = Buffer.alloc(w * h * 4); // BGRA, bottom row first
+		for (let y = 0; y < h; y++) {
+			for (let x = 0; x < w; x++) {
+				const from = (y * w + x) * 4;
+				const to = ((h - 1 - y) * w + x) * 4;
+				colour[to] = data[from + 2];
+				colour[to + 1] = data[from + 1];
+				colour[to + 2] = data[from];
+				colour[to + 3] = data[from + 3];
+			}
+		}
+		// The mask stays empty: the alpha channel says what shows.
+		const mask = Buffer.alloc(Math.ceil(w / 32) * 4 * h);
+		return { w, bytes: Buffer.concat([header, colour, mask]) };
+	});
+	const dir = Buffer.alloc(6 + 16 * images.length);
+	dir.writeUInt16LE(1, 2);
+	dir.writeUInt16LE(images.length, 4);
+	let offset = dir.length;
+	images.forEach(({ w, bytes }, i) => {
+		const entry = 6 + 16 * i;
+		dir[entry] = dir[entry + 1] = w >= 256 ? 0 : w;
+		dir.writeUInt16LE(1, entry + 4);
+		dir.writeUInt16LE(32, entry + 6);
+		dir.writeUInt32LE(bytes.length, entry + 8);
+		dir.writeUInt32LE(offset, entry + 12);
+		offset += bytes.length;
+	});
+	mkdirSync(dirname(path), { recursive: true });
+	writeFileSync(path, Buffer.concat([dir, ...images.map((image) => image.bytes)]));
+}
+
 // XPM has no partial transparency: a pixel is either the tile (in 16 greys) or nothing.
 function xpm(path, name, source) {
 	const tmp = join(TMP, 'xpm.png');
@@ -340,6 +385,17 @@ for (const [dir, scale] of [['default_100_percent', 1], ['default_200_percent', 
 	png(join(theme, dir, 'common/favicon_ntp.png'), markSvg(16 * scale, '#ededed'));
 }
 png(join(theme, 'chromium/product_logo_22_mono.png'), markSvg(22, INK));
+
+// Windows: the icon of chrome.exe, its shortcuts and the installer.
+ico(join(theme, 'chromium/win/chromium.ico'), [
+	join(theme, 'chromium/product_logo_16.png'),
+	join(theme, 'chromium/product_logo_24.png'),
+	join(theme, 'default_100_percent/chromium/product_logo_32.png'),
+	join(theme, 'chromium/product_logo_48.png'),
+	join(theme, 'chromium/product_logo_64.png'),
+	join(theme, 'chromium/product_logo_128.png'),
+	join(theme, 'chromium/product_logo_256.png')
+]);
 
 // Mast's own pages (blocked, chrome://mast, welcome) use the same icon as a new tab,
 // inlined as kIcon in mast_pages.cc, so a tab never switches between two icons.
