@@ -7,7 +7,10 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -16,6 +19,7 @@
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/size.h"
@@ -125,8 +129,33 @@ void MastWorkspaceButton::ShowMenu() {
   menu_runner_ = std::make_unique<views::MenuRunner>(
       menu_model_.get(), views::MenuRunner::HAS_MNEMONICS);
   menu_runner_->RunMenuAt(GetWidget(), nullptr, GetAnchorBoundsInScreen(),
-                          views::MenuAnchorPosition::kTopRight,
+                          views::MenuAnchorPosition::kTopLeft,
                           ui::mojom::MenuSourceType::kNone);
+}
+
+bool MastWorkspaceButton::OnMouseWheel(const ui::MouseWheelEvent& event) {
+  if (event.y_offset() == 0) {
+    return false;
+  }
+  // One step per turn of the wheel, however many events it sends. Shared by
+  // every window's button: the windows take each other's place under the
+  // pointer, so the same turn reaches the next window's button too.
+  static base::TimeTicks last_step;
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if (now - last_step < base::Milliseconds(250)) {
+    return true;
+  }
+  last_step = now;
+  // Later: the switch hides this window, and this is still its event.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(&MastWorkspaceButton::Step, weak_factory_.GetWeakPtr(),
+                     event.y_offset() > 0 ? -1 : 1));
+  return true;
+}
+
+void MastWorkspaceButton::Step(int step) {
+  SwitchWorkspaceBy(browser_, step);
 }
 
 }  // namespace mast
