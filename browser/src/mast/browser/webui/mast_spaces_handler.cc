@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
@@ -307,10 +308,15 @@ void MastSpacesHandler::HandleContainerMove(const base::ListValue& args) {
 // erases what it stored.
 void MastSpacesHandler::HandleContainerDelete(const base::ListValue& args) {
   AllowJavascript();
+  // The page's own tab can be one of the container's (a container tab that
+  // was sent here): closing it deletes this handler.
+  const base::WeakPtr<MastSpacesHandler> self = weak_factory_.GetWeakPtr();
   if (const std::string* id = String(args, 0)) {
     DeleteContainer(profile(), *id);
   }
-  Send();
+  if (self) {
+    Send();
+  }
 }
 
 void MastSpacesHandler::HandleContainerOpen(const base::ListValue& args) {

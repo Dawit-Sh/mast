@@ -4,6 +4,7 @@
 #define MAST_BROWSER_WEBUI_MAST_SPACES_HANDLER_H_
 
 #include "base/values.h"
+#include "base/memory/weak_ptr.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "content/public/browser/web_ui_message_handler.h"
 
@@ -56,6 +57,7 @@ class MastSpacesHandler : public content::WebUIMessageHandler {
   void HandleSplitKeys(const base::ListValue& args);
 
   PrefChangeRegistrar prefs_;
+  base::WeakPtrFactory<MastSpacesHandler> weak_factory_{this};
 };
 
 }  // namespace mast
