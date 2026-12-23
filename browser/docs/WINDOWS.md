@@ -30,6 +30,9 @@ the zip). To pick it up, start at "Resuming".
 
 ## How it's built
 
+(A second route, a native build on a Windows PC with `browser/win/`, is in
+[WINDOWS-LOCAL.md](WINDOWS-LOCAL.md).)
+
 Cross-compiled on the Linux builder, the way Chromium documents (`docs/win_cross.md`) and
 Firefox ships its own Windows releases. Same pipeline, a second target: `target_os = ["win"]`
 in `.gclient`, an `out/win` folder with `target_os = "win"`, and `mini_installer` for the

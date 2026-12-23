@@ -5,6 +5,7 @@
 #include <initializer_list>
 #include <optional>
 
+#include "build/build_config.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "mast/common/mast_features.h"
 #include "mast/ui/color/mast_palette.h"
@@ -193,6 +194,27 @@ void AddMastChromeColorMixer(ui::ColorProvider* provider,
   mixer[ui::kColorTextSelectionForeground] = {p.text};
   mixer[kColorOmniboxSelectionBackground] = {kSelection};
   mixer[kColorOmniboxSelectionForeground] = {p.text};
+
+  // Split view (two tabs side by side, or one above the other): the pane in
+  // use has a quiet outline, the other a hairline. Neutral, like focus: the
+  // signal colour means blocked, nothing else.
+  mixer[kColorMultiContentsViewActiveContentOutline] = {p.muted};
+  mixer[kColorMultiContentsViewInactiveContentOutline] = {p.border};
+  mixer[kColorMultiContentsViewHighlightContentOutline] = {p.text};
+  mixer[kColorMultiContentsViewMiniToolbarForeground] = {p.muted};
+
+#if BUILDFLAG(IS_WIN)
+  // Windows: the minimise, maximise and close buttons are Chromium's own
+  // views at the end of the tab row. Quiet like the toolbar's icons instead
+  // of Windows' pure white (close keeps Windows' red under the pointer), and
+  // the 1 px border around a window that isn't maximised is a hairline, not
+  // the system's accent colour.
+  mixer[kColorCaptionButtonForegroundActive] = {p.muted};
+  mixer[kColorCaptionButtonForegroundInactive] = {p.faint};
+  mixer[kColorCaptionButtonOnToolbar] = {p.muted};
+  mixer[kColorAccentBorderActive] = {p.border};
+  mixer[kColorAccentBorderInactive] = {p.line};
+#endif
 
   // One row (mast/common/mast_features.h), seamless: the tab row is the page's
   // colour with no line under it; the active tab is a raised pill, like the
