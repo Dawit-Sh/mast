@@ -55,9 +55,17 @@ powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Jobs 4    # the 
 
 ## Known gaps
 
-WINDOWS.md's list under "What needs changing" is still open: Snap Layouts on the one-row
-window, the caption button and accent colours, Inter (the UI shows Segoe UI until then), the
-importer's Windows paths, updates. No installer has been built yet (`-Target mini_installer`).
+Of WINDOWS.md's list under "What needs changing":
+
+- Written, not seen on screen yet: Snap Layouts on the one-row window (the row's end under
+  minimise, maximise and close goes to the frame, `IsOneRowFrameSpace`), and the caption
+  button and accent border colours (Mast's colour mixer, under `IS_WIN`). The row's empty
+  space isn't a drag handle yet.
+- The importer already reads the Windows profile folders (`mast_import.cc`).
+- Open: Inter. The UI and Mast's pages show Segoe UI, because the bundled font reaches
+  Linux through fontconfig and Windows has no such door for a private font.
+- Open: updates. The update check is off on Windows.
+- No installer has been built yet (`-Target mini_installer`).
 
 ## When something stops
 
