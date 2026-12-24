@@ -20,6 +20,8 @@ class BrowserWindowInterface;
 //   Ctrl+F8        one above the other
 //   Ctrl+Shift+F9  swap the two sides
 //   Ctrl+Shift+F8  back to two separate tabs
+// With three or four tabs selected, or in a tab that is tiled, the same keys
+// arrange tiles instead, and Ctrl+F7 makes a grid (mast_tiles.h).
 namespace mast {
 
 // For a normal window, from OnBrowserWindowReady. Lives until it closes.

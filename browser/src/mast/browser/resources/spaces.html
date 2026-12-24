@@ -140,15 +140,15 @@
   </section>
 
   <section id="stacks" role="tabpanel" hidden>
-    <p class="lede">A stack is a group of tabs folded under one name. Split view shows two tabs in one window.</p>
+    <p class="lede">A stack is a group of tabs folded under one name. Split view shows two tabs in one window, tiles up to four.</p>
     <div class="box">
       <div class="set">
         <div class="t"><b>Only the stack you are in stays open</b><span>Going to a tab outside a stack folds it back to its name. Off, stacks open and fold only when you click their names.</span></div>
         <button class="sw" id="st-accordion" role="switch" aria-label="Only the stack you are in stays open"></button>
       </div>
       <div class="set">
-        <div class="t"><b>Split view keys</b><span>The keys below. Off, split view still works from a tab's menu and by dragging.</span></div>
-        <button class="sw" id="st-keys" role="switch" aria-label="Split view keys"></button>
+        <div class="t"><b>Split view and tile keys</b><span>The keys below. Off, split view and tiles still work from a tab's menu.</span></div>
+        <button class="sw" id="st-keys" role="switch" aria-label="Split view and tile keys"></button>
       </div>
     </div>
     <div class="box">
@@ -170,6 +170,18 @@
         <li><span>Split with a tab you already have</span><b>Drag it to the page's edge</b></li>
       </ul>
     </div>
+    <div class="box">
+      <div class="box-h"><b>Tiles</b></div>
+      <ul class="keys">
+        <li><span>Tile the tabs you selected, up to four</span><b>Right-click, Tile</b></li>
+        <li><span>Side by side</span><kbd>Ctrl F9</kbd></li>
+        <li><span>One above the other</span><kbd>Ctrl F8</kbd></li>
+        <li><span>Grid</span><kbd>Ctrl F7</kbd></li>
+        <li><span>Back to separate tabs</span><kbd>Ctrl Shift F8</kbd></li>
+        <li><span>Resize</span><b>Drag the gap between two tiles</b></li>
+      </ul>
+    </div>
+    <p class="note">With three or four tabs selected, or in a tab that is tiled, Ctrl F9 and Ctrl F8 arrange the tiles. Otherwise they split the tab in two. Click in a tile to work in it: the address bar follows.</p>
   </section>
 
   <section id="memory" role="tabpanel" hidden>

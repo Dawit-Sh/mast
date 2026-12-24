@@ -32,6 +32,7 @@
 #include "mast/browser/ui/mast_shortcuts.h"
 #include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_stacks.h"
+#include "mast/browser/ui/mast_tiles.h"
 #include "mast/browser/ui/mast_tab_bar.h"
 #include "mast/browser/ui/mast_update_check.h"
 #include "mast/browser/ui/mast_widevine.h"
@@ -135,10 +136,12 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   // The user's Alt + letter shortcuts, in every normal window.
   MastShortcuts::Attach(browser);
   // Workspaces (switching keys, one workspace in front), stacks and split
-  // view's keys. Containers: the folders of ones deleted last time go now,
-  // before a tab could use them (once per profile is enough; again is free).
+  // view's keys, tiles. Containers: the folders of ones deleted last time go
+  // now, before a tab could use them (once per profile is enough; again is
+  // free).
   AttachWorkspaces(browser);
   AttachStacks(browser);
+  AttachTiles(browser);
   // Tab sleeping: the settings are in place before the window has a tab.
   StartSleep();
   if (browser && browser->GetProfile()) {

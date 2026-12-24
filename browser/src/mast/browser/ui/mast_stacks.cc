@@ -31,6 +31,7 @@
 #include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_group.h"
 #include "mast/browser/mast_prefs.h"
+#include "mast/browser/ui/mast_tiles.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/accelerators/accelerator_manager.h"
 #include "ui/events/event_constants.h"
@@ -98,6 +99,13 @@ class Stacks : public TabStripModelObserver,
     switch (it->second) {
       case kSideBySide:
       case kStacked: {
+        // Three or four tabs selected, or a tab that is tiled: the keys
+        // arrange tiles (mast_tiles.h). Otherwise they split the tab in two.
+        if (TileWithKeys(browser_, it->second == kSideBySide
+                                       ? TileLayout::kColumns
+                                       : TileLayout::kRows)) {
+          return true;
+        }
         const split_tabs::SplitTabLayout layout =
             it->second == kSideBySide ? split_tabs::SplitTabLayout::kSideBySide
                                       : split_tabs::SplitTabLayout::kStacked;
@@ -109,6 +117,8 @@ class Stacks : public TabStripModelObserver,
         }
         return true;
       }
+      case kGrid:
+        return TileWithKeys(browser_, TileLayout::kGrid);
       case kSwap:
         if (!split) {
           return false;
@@ -116,6 +126,9 @@ class Stacks : public TabStripModelObserver,
         model->ReverseTabsInSplit(*split);
         return true;
       case kUnsplit:
+        if (UntileActiveTab(browser_)) {
+          return true;
+        }
         if (!split) {
           return false;
         }
@@ -135,7 +148,7 @@ class Stacks : public TabStripModelObserver,
   }
 
  private:
-  enum Action { kSideBySide, kStacked, kSwap, kUnsplit };
+  enum Action { kSideBySide, kStacked, kGrid, kSwap, kUnsplit };
 
   // Not from inside the tab strip's own notification: it doesn't allow
   // changes while it is telling observers about one.
@@ -182,6 +195,7 @@ class Stacks : public TabStripModelObserver,
     }
     Add(focus, ui::VKEY_F9, ui::EF_CONTROL_DOWN, kSideBySide);
     Add(focus, ui::VKEY_F8, ui::EF_CONTROL_DOWN, kStacked);
+    Add(focus, ui::VKEY_F7, ui::EF_CONTROL_DOWN, kGrid);
     Add(focus, ui::VKEY_F9, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, kSwap);
     Add(focus, ui::VKEY_F8, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, kUnsplit);
   }

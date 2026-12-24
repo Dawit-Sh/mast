@@ -803,6 +803,8 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_menu_ids.h",\n'
     '      "//mast/browser/ui/mast_sleep.cc",\n      "//mast/browser/ui/mast_sleep.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
+    '      "//mast/browser/ui/mast_tile_hooks.h",\n'
+    '      "//mast/browser/ui/mast_tiles.cc",\n      "//mast/browser/ui/mast_tiles.h",\n'
     '      "//mast/browser/ui/mast_workspace_button.cc",\n      "//mast/browser/ui/mast_workspace_button.h",\n'
     '      "//mast/browser/ui/mast_workspace_hooks.h",\n'
     '      "//mast/browser/ui/mast_workspaces.cc",\n      "//mast/browser/ui/mast_workspaces.h",\n'),
@@ -1446,6 +1448,30 @@ edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(once(onc
     '  if (mast::WorkspaceCloseRequested(browser_)) {\n'
     '    return views::CloseRequestResult::kCannotClose;\n  }\n\n'
     '  // Give beforeunload handlers, the user, or policy the chance to cancel the\n'))
+
+# Tiles: up to four tabs on screen at once (mast/browser/ui/mast_tiles.h). The active tab's
+# page stays in Chromium's own view, which gives it one cell of the area instead of all of
+# it; the other tiles are web views of Mast's. A page can sit in one view only, so before
+# Chromium shows one (the tab became the active one, or a pane of its split view) a tile
+# that has it lets go.
+TILE_HOOKS_H = '#include "mast/browser/ui/mast_tile_hooks.h"\n'
+edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(once(t,
+    WORKSPACE_HOOKS_H, WORKSPACE_HOOKS_H + TILE_HOOKS_H),
+    '  TRACE_EVENT0("ui", "BrowserView::OnActiveTabChanged");\n',
+    '  TRACE_EVENT0("ui", "BrowserView::OnActiveTabChanged");\n'
+    '  mast::ReleaseTile(new_contents);  // Mast: a tile lets go of the page first\n'))
+edit(K, "chrome/browser/ui/views/frame/multi_contents_view.cc", lambda t: once(once(once(t,
+    '#include "chrome/browser/ui/views/frame/multi_contents_view.h"\n',
+    '#include "chrome/browser/ui/views/frame/multi_contents_view.h"\n' + TILE_HOOKS_H),
+    '  CHECK(index >= 0 && index < 2);\n'
+    '  contents_container_views_[index]->contents_view()->SetWebContents(\n',
+    '  CHECK(index >= 0 && index < 2);\n'
+    '  mast::ReleaseTile(web_contents);  // Mast: a tile lets go of the page first\n'
+    '  contents_container_views_[index]->contents_view()->SetWebContents(\n'),
+    '  layouts.child_layouts.emplace_back(contents_container_views_[0].get(),\n',
+    '  // Mast: with tiles on screen the active tab\'s page gets one cell.\n'
+    '  start_rect = mast::TileCell(this, gfx::Size(width, height), start_rect);\n'
+    '  layouts.child_layouts.emplace_back(contents_container_views_[0].get(),\n'))
 
 # The menus. A tab's menu gets "Reopen in container" and "Move to workspace"; the new tab
 # button's menu gets "New container tab" and "Workspaces" (mast_container_ui.h). Each is a

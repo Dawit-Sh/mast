@@ -327,16 +327,25 @@ diff -ruN a/chrome/browser/ui/tabs/tab_menu_model.h b/chrome/browser/ui/tabs/tab
 diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3,6 +3,8 @@
+@@ -3,6 +3,9 @@
  // found in the LICENSE file.
  
  #include "chrome/browser/ui/views/frame/browser_view.h"
 +#include "mast/browser/ui/mast_one_row_toolbar.h"
 +#include "mast/browser/ui/mast_workspace_hooks.h"
++#include "mast/browser/ui/mast_tile_hooks.h"
  
  #include <stdint.h>
  
-@@ -4670,6 +4672,11 @@
+@@ -2025,6 +2028,7 @@
+                                      int reason) {
+   CHECK(new_contents, base::NotFatalUntil::M162);
+   TRACE_EVENT0("ui", "BrowserView::OnActiveTabChanged");
++  mast::ReleaseTile(new_contents);  // Mast: a tile lets go of the page first
+   views::WebView* active_contents_view = GetActiveContentsWebView();
+   bool tab_change_in_split_view =
+       IsTabChangeInSplitView(old_contents, new_contents);
+@@ -4670,6 +4674,11 @@
      return views::CloseRequestResult::kCannotClose;
    }
  
@@ -348,7 +357,7 @@ diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/vi
    // Give beforeunload handlers, the user, or policy the chance to cancel the
    // close before we hide the window below.
    if (!UnloadController::From(browser_)->HandleBeforeClose()) {
-@@ -4882,6 +4889,11 @@
+@@ -4882,6 +4891,11 @@
    // If the point's y coordinate is below the top of the topmost view and
    // otherwise within the bounds of this view, the point is considered to be
    // within the client area.
@@ -360,6 +369,34 @@ diff -ruN a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/vi
    gfx::Rect bounds_from_toolbar_top = bounds();
    bounds_from_toolbar_top.Inset(gfx::Insets::TLBR(GetClientAreaTop(), 0, 0, 0));
    if (bounds_from_toolbar_top.Contains(point)) {
+diff -ruN a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
+--- a/chrome/browser/ui/views/frame/multi_contents_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
++#include "mast/browser/ui/mast_tile_hooks.h"
+ 
+ #include <algorithm>
+ #include <cstdlib>
+@@ -263,6 +264,7 @@
+     content::WebContents* web_contents,
+     int index) {
+   CHECK(index >= 0 && index < 2);
++  mast::ReleaseTile(web_contents);  // Mast: a tile lets go of the page first
+   contents_container_views_[index]->contents_view()->SetWebContents(
+       web_contents);
+ 
+@@ -542,6 +544,8 @@
+                          gfx::Size(available_space.width(), sizes.end));
+   }
+ 
++  // Mast: with tiles on screen the active tab's page gets one cell.
++  start_rect = mast::TileCell(this, gfx::Size(width, height), start_rect);
+   layouts.child_layouts.emplace_back(contents_container_views_[0].get(),
+                                      contents_container_views_[0]->GetVisible(),
+                                      start_rect);
 diff -ruN a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
 --- a/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc
 +++ b/chrome/browser/ui/views/tabs/shared/new_tab_button_menu_model.cc

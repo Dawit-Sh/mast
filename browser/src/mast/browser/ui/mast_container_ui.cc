@@ -25,6 +25,7 @@
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/ui/mast_menu_ids.h"
 #include "mast/browser/ui/mast_sleep.h"
+#include "mast/browser/ui/mast_tiles.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "mast/common/mast_features.h"
 #include "ui/base/models/image_model.h"
@@ -329,6 +330,11 @@ std::vector<std::unique_ptr<ui::SimpleMenuModel>> AddTabMenuItems(
       menu->AddSubMenu(kWorkspaceMenuRow, u"Move to workspace",
                        owned.back().get());
     }
+  }
+  if (std::unique_ptr<ui::SimpleMenuModel> tiles =
+          TileMenuForTab(browser, tab_handle)) {
+    owned.push_back(std::move(tiles));
+    menu->AddSubMenu(kTileMenuRow, u"Tile", owned.back().get());
   }
   owned.push_back(SleepMenuForTab(browser, tab_handle));
   menu->AddSubMenu(kSleepMenuRow, u"Sleep", owned.back().get());
