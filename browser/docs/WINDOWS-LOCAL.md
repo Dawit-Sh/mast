@@ -46,6 +46,9 @@ powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Jobs 4    # the 
   hooks, using the build's own compiler command. Those files come late in a full build, so
   run it once the step above has passed, beside the build: about an hour for all of them,
   nothing in the build is written. Results in `C:\src\logs\hookcheck\summary.txt`.
+- `browser\win\stop-build.ps1` stops a build that runs in the background the way Ctrl+C would,
+  so siso saves its record; the next `build.ps1` goes on where it stopped (use it to change
+  `-Jobs`). Killing siso instead can cost the record of hours of work.
 - `-Jobs N` limits how many compiles run at once. A first build of Chromium takes many hours
   on a laptop; later builds only recompile what changed.
 - The patches written on Windows hold the same changes as the Linux ones. Only the order of
