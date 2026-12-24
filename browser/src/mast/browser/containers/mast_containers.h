@@ -9,9 +9,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/files/file_path.h"
 #include "base/memory/scoped_refptr.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -53,7 +55,8 @@ inline constexpr char kContainersPref[] = "mast.containers";
 // Ids of removed containers whose folders are still on disk. Their data is
 // cleared at once; the folder itself can only go while its partition isn't
 // loaded, so that happens at the next start (FinishRemovedContainers).
-inline constexpr char kContainersRemovedPref[] = "mast.containers.removed";
+// (Not "mast.containers.removed": a name under a list's name can't be stored.)
+inline constexpr char kContainersRemovedPref[] = "mast.containers_removed";
 // The key of a tab's container in the session's and the closed tabs' extra
 // data (SessionTab::extra_data).
 inline constexpr char kContainerExtraDataKey[] = "mast_container";
@@ -109,6 +112,14 @@ bool MoveContainer(content::BrowserContext* context,
 // cache now, the folder at the next start. The caller closes its tabs first
 // (mast/browser/ui/mast_container_ui.h), since an open tab would write again.
 void RemoveContainer(content::BrowserContext* context, std::string_view id);
+// Adds the folder of every listed container to `paths`, the folders Chromium's
+// clean-up of unused storage partitions must keep (web_applications'
+// GarbageCollectStoragePartitionsCommand, run at a start after an app with
+// its own storage was removed). It deletes every partition folder that is
+// neither on that list nor loaded, and a container with no open tab isn't
+// loaded: without this it would take the container's sign-ins with it.
+void KeepContainerFolders(content::BrowserContext* context,
+                          std::unordered_set<base::FilePath>* paths);
 // At startup, before any tab loads: deletes the folders of containers removed
 // in an earlier run. Only the first call for a profile does anything.
 void FinishRemovedContainers(content::BrowserContext* context);

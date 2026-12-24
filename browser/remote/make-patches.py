@@ -1342,6 +1342,19 @@ edit(K, "content/browser/browsing_instance.cc", lambda t: once(t,
     '  if (SiteInstanceImpl::ShouldAssignSiteForUrlInfo(url_info) ||\n'
     '      isolation_context_.is_guest() || is_fixed_storage_partition_) {  // Mast\n'))
 
+# Chromium's clean-up of unused storage partitions (at a start after an app with its own
+# storage was removed) deletes every partition folder that is neither on its list nor
+# loaded. A container with no open tab isn't loaded: its folder goes on the list.
+edit(K, "chrome/browser/web_applications/commands/garbage_collect_storage_partitions_command.cc",
+     lambda t: once(once(t,
+    '#include "components/prefs/pref_service.h"\n',
+    '#include "components/prefs/pref_service.h"\n' + CONTAINERS_H),
+    '  allowlist.merge(lock_->isolation_delegate().GetIsolatedStoragePaths());\n',
+    '  allowlist.merge(lock_->isolation_delegate().GetIsolatedStoragePaths());\n'
+    '  mast::KeepContainerFolders(profile_, &allowlist);  // Mast: tab containers\n'))
+edit(K, "chrome/browser/web_applications/BUILD.gn", lambda t: add_dep(t,
+    'source_set("web_applications") {', "//mast/browser/containers"))
+
 # A window opened with noopener from a container tab stays in the container. (One opened with
 # an opener already shares the opener's SiteInstance.) Chromium does the same for <webview>,
 # one branch up; a container's partition is "fixed" the same way.

@@ -261,6 +261,21 @@ void RemoveContainer(content::BrowserContext* context, std::string_view id) {
   Obliterate(context, std::string(id));
 }
 
+void KeepContainerFolders(content::BrowserContext* context,
+                          std::unordered_set<base::FilePath>* paths) {
+  if (!paths || !ContainersAvailable(context)) {
+    return;
+  }
+  for (const Container& container : GetContainers(context)) {
+    // Where Chromium keeps a partition domain's folder
+    // (content/browser/storage_partition_impl_map.cc).
+    paths->insert(context->GetPath()
+                      .Append(FILE_PATH_LITERAL("Storage"))
+                      .Append(FILE_PATH_LITERAL("ext"))
+                      .AppendASCII(DomainFor(container.id)));
+  }
+}
+
 void FinishRemovedContainers(content::BrowserContext* context) {
   if (!ContainersAvailable(context)) {
     return;

@@ -459,6 +459,36 @@ diff -ruN a/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc b/ch
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    if (extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(command_id)) {
      if (tab_menu_model_ && tab_menu_model_->extension_items()) {
+diff -ruN a/chrome/browser/web_applications/BUILD.gn b/chrome/browser/web_applications/BUILD.gn
+--- a/chrome/browser/web_applications/BUILD.gn
++++ b/chrome/browser/web_applications/BUILD.gn
+@@ -537,6 +537,7 @@
+   ]
+ 
+   deps = [
++    "//mast/browser/containers",
+     ":features",
+     "//base",
+     "//base:i18n",
+diff -ruN a/chrome/browser/web_applications/commands/garbage_collect_storage_partitions_command.cc b/chrome/browser/web_applications/commands/garbage_collect_storage_partitions_command.cc
+--- a/chrome/browser/web_applications/commands/garbage_collect_storage_partitions_command.cc
++++ b/chrome/browser/web_applications/commands/garbage_collect_storage_partitions_command.cc
+@@ -21,6 +21,7 @@
+ #include "chrome/browser/web_applications/web_app_registrar.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/prefs/pref_service.h"
++#include "mast/browser/containers/mast_containers.h"
+ 
+ namespace web_app {
+ 
+@@ -73,6 +74,7 @@
+ 
+   // Get all paths from Web App system.
+   allowlist.merge(lock_->isolation_delegate().GetIsolatedStoragePaths());
++  mast::KeepContainerFolders(profile_, &allowlist);  // Mast: tab containers
+ 
+   base::ListValue* debug_paths =
+       GetMutableDebugValue().EnsureList("allow_list_paths");
 diff -ruN a/content/browser/browsing_instance.cc b/content/browser/browsing_instance.cc
 --- a/content/browser/browsing_instance.cc
 +++ b/content/browser/browsing_instance.cc

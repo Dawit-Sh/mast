@@ -55,8 +55,10 @@ inline bool IsShortcutKey(std::string_view key) {
 // "ctrl+shift" (the default), "ctrl+alt", "alt+shift" or "off". With those
 // held, 1 to 9 go to a workspace, "." to the next and "," to the previous.
 inline constexpr char kWorkspacesPref[] = "mast.workspaces";
-inline constexpr char kActiveWorkspacePref[] = "mast.workspaces.active";
-inline constexpr char kWorkspaceKeysPref[] = "mast.workspaces.keys";
+// (Not under "mast.workspaces.": a name under a list's name can't be stored, the
+// value is dropped without a word.)
+inline constexpr char kActiveWorkspacePref[] = "mast.workspaces_active";
+inline constexpr char kWorkspaceKeysPref[] = "mast.workspaces_keys";
 // Stacks and split view (mast/browser/ui/mast_stacks.h): whether only the
 // stack you are in stays open, and whether split view's Ctrl+F8 / Ctrl+F9
 // keys are on.
