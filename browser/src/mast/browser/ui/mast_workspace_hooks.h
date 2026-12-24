@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 class BrowserWindowInterface;
 class Profile;
@@ -51,6 +52,10 @@ void AddWorkspaceExtraData(BrowserWindowInterface* browser,
 // (SessionServiceBase::BuildCommandsForBrowser). Null for a window outside
 // workspaces.
 std::unique_ptr<sessions::SessionCommand> WorkspaceSessionCommand(
+    BrowserWindowInterface* browser);
+// That, and the window's tiles (mast_tiles.h): what Mast adds to a window in
+// the rewritten session file.
+std::vector<std::unique_ptr<sessions::SessionCommand>> WindowSessionCommands(
     BrowserWindowInterface* browser);
 
 // The user is closing a window that still has tabs (the close button, Alt+F4,

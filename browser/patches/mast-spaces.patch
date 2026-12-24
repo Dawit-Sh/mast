@@ -178,8 +178,8 @@ diff -ruN a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/ses
              base::NumberToString(controller->GetUncollapsedWidth())));
    }
  
-+  if (auto mast_workspace = mast::WorkspaceSessionCommand(browser)) {
-+    command_storage_manager()->AppendRebuildCommand(std::move(mast_workspace));
++  for (auto& mast_command : mast::WindowSessionCommands(browser)) {  // Mast
++    command_storage_manager()->AppendRebuildCommand(std::move(mast_command));
 +  }
 +
    int index = 0;

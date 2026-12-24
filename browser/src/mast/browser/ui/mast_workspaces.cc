@@ -50,6 +50,7 @@
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/ui/mast_container_ui.h"
+#include "mast/browser/ui/mast_tiles.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/accelerators/accelerator_manager.h"
 #include "ui/base/base_window.h"
@@ -1007,6 +1008,8 @@ std::unique_ptr<ui::SimpleMenuModel> WorkspaceMenuForTab(
 void WorkspaceWindowRestored(
     BrowserWindowInterface* browser,
     const std::map<std::string, std::string>& extra_data) {
+  // The window's tiles are in the same data (mast_tiles.h).
+  TilesWindowRestored(browser, extra_data);
   const auto it = extra_data.find(kWorkspaceExtraDataKey);
   if (!browser || it == extra_data.end() || it->second.empty()) {
     return;
@@ -1074,6 +1077,18 @@ std::unique_ptr<sessions::SessionCommand> WorkspaceSessionCommand(
   }
   return sessions::CreateAddWindowExtraDataCommand(browser->GetSessionID(),
                                                    kWorkspaceExtraDataKey, id);
+}
+
+std::vector<std::unique_ptr<sessions::SessionCommand>> WindowSessionCommands(
+    BrowserWindowInterface* browser) {
+  std::vector<std::unique_ptr<sessions::SessionCommand>> commands;
+  if (auto workspace = WorkspaceSessionCommand(browser)) {
+    commands.push_back(std::move(workspace));
+  }
+  if (auto tiles = TilesSessionCommand(browser)) {
+    commands.push_back(std::move(tiles));
+  }
+  return commands;
 }
 
 bool WorkspaceCloseRequested(BrowserWindowInterface* browser) {

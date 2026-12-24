@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -17,8 +18,17 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
+#include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/sessions/session_restore.h"
+#include "chrome/browser/sessions/session_service.h"
+#include "chrome/browser/sessions/session_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -26,6 +36,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+#include "components/sessions/core/session_service_commands.h"
 #include "components/split_tabs/split_tab_id.h"
 #include "content/public/browser/web_contents.h"
 #include "mast/browser/ui/mast_tile_hooks.h"
@@ -275,6 +286,30 @@ std::map<BrowserWindowInterface*, std::unique_ptr<Tiles>>& All() {
   return *all;
 }
 
+// Tiles read from the session file for a window whose tabs are not back yet.
+std::map<BrowserWindowInterface*, std::string>& Pending() {
+  static base::NoDestructor<std::map<BrowserWindowInterface*, std::string>>
+      pending;
+  return *pending;
+}
+
+const char* LayoutLetter(TileLayout layout) {
+  switch (layout) {
+    case TileLayout::kColumns:
+      return "c";
+    case TileLayout::kRows:
+      return "r";
+    case TileLayout::kGrid:
+      return "g";
+  }
+  return "c";
+}
+
+std::vector<std::string> Split(const std::string& text, const char* by) {
+  return base::SplitString(text, by, base::TRIM_WHITESPACE,
+                           base::SPLIT_WANT_NONEMPTY);
+}
+
 std::vector<tabs::TabInterface*> SelectedTabs(TabStripModel* model) {
   std::vector<tabs::TabInterface*> selected;
   for (int i = 0; i < model->count(); ++i) {
@@ -302,7 +337,95 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   ~Tiles() override = default;
 
   const views::View* host() const { return host_; }
+  Profile* profile() const { return browser_->GetProfile(); }
   base::WeakPtr<Tiles> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
+
+  // The window's tiles as text, for the session file: sets apart by ';',
+  // each "<c|r|g>:<its tabs' places in the tab strip>:<its gaps, in
+  // thousandths>".
+  std::string Spec() const {
+    TabStripModel* model = browser_->GetTabStripModel();
+    std::vector<std::string> specs;
+    for (const TileSet& set : sets_) {
+      std::vector<std::string> places;
+      for (const tabs::TabHandle& handle : set.tabs) {
+        const tabs::TabInterface* tab = handle.Get();
+        const int index =
+            tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
+        if (index != TabStripModel::kNoTab) {
+          places.push_back(base::NumberToString(index));
+        }
+      }
+      if (places.size() != set.tabs.size()) {
+        continue;
+      }
+      std::vector<std::string> gaps;
+      for (double at : set.at) {
+        gaps.push_back(base::NumberToString(static_cast<int>(at * 1000 + 0.5)));
+      }
+      specs.push_back(base::StrCat({LayoutLetter(set.layout), ":",
+                                    base::JoinString(places, ","), ":",
+                                    base::JoinString(gaps, ",")}));
+    }
+    return base::JoinString(specs, ";");
+  }
+
+  // Puts back the tiles Spec() wrote, once the window's tabs are back.
+  // Whatever no longer fits (a tab that didn't come back) is left out.
+  void Restore(const std::string& spec) {
+    TabStripModel* model = browser_->GetTabStripModel();
+    for (const std::string& one : Split(spec, ";")) {
+      const std::vector<std::string> parts = Split(one, ":");
+      if (parts.size() < 2) {
+        continue;
+      }
+      TileSet set;
+      set.layout = parts[0] == "r"   ? TileLayout::kRows
+                   : parts[0] == "g" ? TileLayout::kGrid
+                                     : TileLayout::kColumns;
+      bool fits = true;
+      for (const std::string& place : Split(parts[1], ",")) {
+        int index = -1;
+        tabs::TabInterface* tab =
+            base::StringToInt(place, &index) && index >= 0 &&
+                    index < model->count()
+                ? model->GetTabAtIndex(index)
+                : nullptr;
+        if (!tab || SetOf(tab) >= 0 || model->GetSplitForTab(index) ||
+            std::ranges::contains(set.tabs, tab->GetHandle())) {
+          fits = false;
+          break;
+        }
+        set.tabs.push_back(tab->GetHandle());
+      }
+      if (!fits || set.tabs.size() < 2 || set.tabs.size() > kMaxTiles) {
+        continue;
+      }
+      Even(&set);
+      // The gaps where they were, if they still make sense.
+      std::vector<double> at;
+      if (parts.size() > 2) {
+        for (const std::string& gap : Split(parts[2], ",")) {
+          int thousandths = 0;
+          if (base::StringToInt(gap, &thousandths)) {
+            at.push_back(thousandths / 1000.0);
+          }
+        }
+      }
+      const bool grid = set.layout == TileLayout::kGrid && set.tabs.size() > 2;
+      bool sane = at.size() == set.at.size();
+      for (size_t i = 0; sane && i < at.size(); ++i) {
+        sane = at[i] > 0.05 && at[i] < 0.95 &&
+               (grid || i == 0 || at[i] > at[i - 1] + 0.05);
+      }
+      if (sane) {
+        set.at = at;
+      }
+      sets_.push_back(std::move(set));
+    }
+    saved_ = spec;
+    Update();
+  }
 
   // The set `tab` is in: its place in `sets_`, or -1.
   int SetOf(const tabs::TabInterface* tab) const {
@@ -497,6 +620,7 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     widget_observation_.Reset();
     // The views go with the window.
     pane_of_.clear();
+    save_timer_.Stop();
     panes_.clear();
     dividers_.clear();
     backdrop_ = nullptr;
@@ -577,6 +701,7 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
       return;
     }
     Validate();
+    Save();
     const int shown =
         host_->IsInSplitView()
             ? -1
@@ -771,6 +896,25 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
                             low, high);
     SetBounds();
     host_->InvalidateLayout();
+    // To the session file once the dragging settles.
+    save_timer_.Start(FROM_HERE, base::Seconds(1), this, &Tiles::Save);
+  }
+
+  // Writes the tiles to the session file if they changed. A window that is
+  // closing is no longer written to, so its tiles stay in the file as they
+  // were when its tabs start to go.
+  void Save() {
+    const std::string spec = Spec();
+    if (spec == saved_) {
+      return;
+    }
+    saved_ = spec;
+    if (SessionService* session =
+            SessionServiceFactory::GetForProfileIfExisting(
+                browser_->GetProfile())) {
+      session->AddWindowExtraData(browser_->GetSessionID(), kTilesExtraDataKey,
+                                  spec);
+    }
   }
 
   const raw_ptr<BrowserWindowInterface> browser_;
@@ -787,6 +931,9 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   int shown_ = -1;
   // What MultiContentsView last had for the active tab's page.
   gfx::Rect area_;
+  // What the session file has for this window's tiles.
+  std::string saved_;
+  base::OneShotTimer save_timer_;
   base::CallbackListSubscription did_close_;
   base::ScopedObservation<views::Widget, views::WidgetObserver>
       widget_observation_{this};
@@ -908,6 +1055,53 @@ std::unique_ptr<ui::SimpleMenuModel> TileMenuForTab(
     return nullptr;
   }
   return std::make_unique<TileMenu>(tiles, tab.Get());
+}
+
+// Session restore has brought a profile's windows and tabs back.
+void OnSessionRestored(Profile* profile, int tabs_restored) {
+  std::map<BrowserWindowInterface*, std::string> pending;
+  pending.swap(Pending());
+  for (const auto& [browser, spec] : pending) {
+    // Only looked up, not used, until it is known to be a living window.
+    Tiles* tiles = TilesOf(browser);
+    if (!tiles) {
+      continue;
+    }
+    if (tiles->profile() != profile) {
+      Pending()[browser] = spec;
+      continue;
+    }
+    tiles->Restore(spec);
+  }
+}
+
+void TilesWindowRestored(
+    BrowserWindowInterface* browser,
+    const std::map<std::string, std::string>& extra_data) {
+  const auto it = extra_data.find(kTilesExtraDataKey);
+  if (!browser || it == extra_data.end() || it->second.empty()) {
+    return;
+  }
+  Pending()[browser] = it->second;
+  static base::NoDestructor<base::CallbackListSubscription> restored(
+      SessionRestore::RegisterOnSessionRestoredCallback(
+          base::BindRepeating(&OnSessionRestored)));
+}
+
+std::unique_ptr<sessions::SessionCommand> TilesSessionCommand(
+    BrowserWindowInterface* browser) {
+  // Tiles still waiting for their tabs are the ones to keep.
+  std::string spec;
+  if (const auto it = Pending().find(browser); it != Pending().end()) {
+    spec = it->second;
+  } else if (Tiles* tiles = TilesOf(browser)) {
+    spec = tiles->Spec();
+  }
+  if (spec.empty()) {
+    return nullptr;
+  }
+  return sessions::CreateAddWindowExtraDataCommand(browser->GetSessionID(),
+                                                   kTilesExtraDataKey, spec);
 }
 
 void ReleaseTile(content::WebContents* contents) {

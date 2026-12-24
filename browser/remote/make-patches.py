@@ -1347,10 +1347,10 @@ edit(K, "content/browser/web_contents/web_contents_impl.cc", lambda t: once(t,
 edit(K, "chrome/browser/sessions/session_service_base.cc", lambda t: once(once(once(once(t,
     '#include "chrome/browser/sessions/session_service_base.h"\n',
     '#include "chrome/browser/sessions/session_service_base.h"\n' + CONTAINERS_H + WORKSPACE_HOOKS_H),
-    # ...and the window's workspace, with the window's other extra data.
+    # ...and the window's workspace and tiles, with the window's other extra data.
     '  int index = 0;\n  for (const tabs::TabInterface* tab_interface : *tab_strip) {\n',
-    '  if (auto mast_workspace = mast::WorkspaceSessionCommand(browser)) {\n'
-    '    command_storage_manager()->AppendRebuildCommand(std::move(mast_workspace));\n'
+    '  for (auto& mast_command : mast::WindowSessionCommands(browser)) {  // Mast\n'
+    '    command_storage_manager()->AppendRebuildCommand(std::move(mast_command));\n'
     '  }\n\n'
     '  int index = 0;\n  for (const tabs::TabInterface* tab_interface : *tab_strip) {\n'),
     '  SetTabWindow(session_tab_helper->window_id(),\n'
