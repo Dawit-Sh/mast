@@ -109,8 +109,8 @@ bool MoveContainer(content::BrowserContext* context,
 // cache now, the folder at the next start. The caller closes its tabs first
 // (mast/browser/ui/mast_container_ui.h), since an open tab would write again.
 void RemoveContainer(content::BrowserContext* context, std::string_view id);
-// Once per profile at startup, before any tab loads: deletes the folders of
-// containers removed in an earlier run.
+// At startup, before any tab loads: deletes the folders of containers removed
+// in an earlier run. Only the first call for a profile does anything.
 void FinishRemovedContainers(content::BrowserContext* context);
 
 // The container of a tab or a SiteInstance; empty for a plain tab.

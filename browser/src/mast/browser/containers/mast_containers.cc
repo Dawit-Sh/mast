@@ -3,12 +3,15 @@
 #include "mast/browser/containers/mast_containers.h"
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
+#include "base/supports_user_data.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "components/prefs/pref_registry_simple.h"
@@ -111,11 +114,25 @@ std::string& NextTabContainer() {
   return *id;
 }
 
-void Obliterate(content::BrowserContext* context, const std::string& id) {
-  // Clears what a loaded partition holds and deletes the folder of one that
-  // isn't loaded. A loaded partition's folder stays until the next start.
+// Clears what a loaded partition holds and deletes the folder of one that
+// isn't loaded. A loaded partition's folder stays until the next start.
+void Obliterate(content::BrowserContext* context,
+                const std::string& id,
+                base::OnceClosure done = base::DoNothing()) {
   context->AsyncObliterateStoragePartition(DomainFor(id), base::DoNothing(),
-                                           base::DoNothing());
+                                           std::move(done));
+}
+
+// Set on a profile once FinishRemovedContainers has run for it.
+const void* const kRemovedFinishedKey = &kRemovedFinishedKey;
+
+// A removed container's folder is gone: its id leaves the list.
+void ForgetRemoved(base::WeakPtr<content::BrowserContext> context,
+                   const std::string& id) {
+  if (context) {
+    ScopedListPrefUpdate(Prefs(context.get()), kContainersRemovedPref)
+        ->EraseValue(base::Value(id));
+  }
 }
 
 }  // namespace
@@ -248,20 +265,32 @@ void FinishRemovedContainers(content::BrowserContext* context) {
   if (!ContainersAvailable(context)) {
     return;
   }
-  PrefService* prefs = Prefs(context);
-  const base::ListValue removed = prefs->GetList(kContainersRemovedPref).Clone();
-  if (removed.empty()) {
+  // Once per profile and run, for the first window. A container removed
+  // later in this run has its partition loaded until Mast quits: asked again
+  // for a second window, its folder would stay and its id would be forgotten.
+  if (context->GetUserData(kRemovedFinishedKey)) {
     return;
   }
+  context->SetUserData(kRemovedFinishedKey,
+                       std::make_unique<base::SupportsUserData::Data>());
+  const base::ListValue removed =
+      Prefs(context)->GetList(kContainersRemovedPref).Clone();
   for (const base::Value& value : removed) {
-    // No tab can be in a removed container (RestoreContainer only takes
-    // listed ones), so its partition isn't loaded and the folder goes.
-    if (value.is_string() && IsContainerId(value.GetString()) &&
-        !FindContainer(context, value.GetString())) {
-      Obliterate(context, value.GetString());
+    if (!value.is_string()) {
+      continue;
     }
+    const std::string& id = value.GetString();
+    if (!IsContainerId(id) || FindContainer(context, id)) {
+      ForgetRemoved(context->GetWeakPtr(), id);
+      continue;
+    }
+    // No tab can be in a removed container (RestoreContainer only takes
+    // listed ones), so its partition isn't loaded and the folder goes. That
+    // runs at low priority, after the start: the id stays on the list until
+    // it has, in case Mast quits first.
+    Obliterate(context, id,
+               base::BindOnce(&ForgetRemoved, context->GetWeakPtr(), id));
   }
-  prefs->SetList(kContainersRemovedPref, base::ListValue());
 }
 
 std::string ContainerIdOf(content::SiteInstance* site_instance) {
