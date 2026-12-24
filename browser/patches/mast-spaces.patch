@@ -459,6 +459,18 @@ diff -ruN a/chrome/browser/ui/views/tabs/tab/tab_context_menu_controller.cc b/ch
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
    if (extensions::ContextMenuMatcher::IsExtensionsCustomCommandId(command_id)) {
      if (tab_menu_model_ && tab_menu_model_->extension_items()) {
+diff -ruN a/content/browser/browsing_instance.cc b/content/browser/browsing_instance.cc
+--- a/content/browser/browsing_instance.cc
++++ b/content/browser/browsing_instance.cc
+@@ -79,7 +79,7 @@
+   // `instance` is for a guest, we should always set the site to ensure that it
+   // carries guest information contained within SiteInfo.
+   if (SiteInstanceImpl::ShouldAssignSiteForUrlInfo(url_info) ||
+-      isolation_context_.is_guest()) {
++      isolation_context_.is_guest() || is_fixed_storage_partition_) {  // Mast
+     if (base::FeatureList::IsEnabled(features::kPrecomputeSiteInfo)) {
+       instance->SetSiteInfoAndOriginalUrl(site_info, url_info.url);
+     } else {
 diff -ruN a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc

@@ -1331,6 +1331,17 @@ edit(K, "chrome/browser/ui/navigator/browser_navigator.cc", lambda t: once(once(
 edit(K, "chrome/browser/ui/navigator/BUILD.gn", lambda t: add_dep(t,
     'source_set("impl") {', "//mast/browser/containers"))
 
+# A container tab on about:blank keeps its container. Chromium leaves a SiteInstance for
+# about:blank without a site, and a fixed partition is read from the site: the next page
+# would be asked to load in the default partition while the BrowsingInstance is the
+# container's, a CHECK in ComputeSiteInfoForURL. Guests always get a site for this reason;
+# so does every fixed partition now.
+edit(K, "content/browser/browsing_instance.cc", lambda t: once(t,
+    '  if (SiteInstanceImpl::ShouldAssignSiteForUrlInfo(url_info) ||\n'
+    '      isolation_context_.is_guest()) {\n',
+    '  if (SiteInstanceImpl::ShouldAssignSiteForUrlInfo(url_info) ||\n'
+    '      isolation_context_.is_guest() || is_fixed_storage_partition_) {  // Mast\n'))
+
 # A window opened with noopener from a container tab stays in the container. (One opened with
 # an opener already shares the opener's SiteInstance.) Chromium does the same for <webview>,
 # one branch up; a container's partition is "fixed" the same way.

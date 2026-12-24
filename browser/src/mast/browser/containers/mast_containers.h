@@ -134,9 +134,11 @@ std::string TakeContainerForNextTab();
 
 // A new tab is about to be made for `url` (browser_navigator.cc,
 // CreateTargetContents). It goes in a container if "New tab in <container>"
-// asked for one, or if the tab or frame that opened it is in one: a link
-// opened in a new tab stays in its container. A window with an opener already
-// shares its opener's SiteInstance, so it is left alone.
+// asked for one, or if the frame that opened it is in one: a link opened in
+// a new tab stays in its container. A new tab nobody opened (the new tab
+// button, Ctrl+T, a bookmark) is plain, whatever tab is in front. A window
+// with an opener already shares its opener's SiteInstance, so it is left
+// alone.
 void KeepContainer(content::BrowserContext* context,
                    const GURL& url,
                    bool has_opener,

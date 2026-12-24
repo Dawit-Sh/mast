@@ -303,12 +303,9 @@ scoped_refptr<content::SiteInstance> ContainerSiteInstance(
   GURL real = url;
   content::BrowserURLHandler::GetInstance()->RewriteURLIfNecessary(&real,
                                                                    context);
-  // about:blank gives a SiteInstance no site, and the partition is kept with
-  // the site: the tab's first real page would load outside the container. An
-  // empty address gets a site, and about:blank still loads in it.
-  if (real.IsAboutBlank()) {
-    real = GURL();
-  }
+  // about:blank too: a SiteInstance of a fixed partition always gets a site
+  // (the hook in content/browser/browsing_instance.cc), and the partition is
+  // kept with the site.
   return content::SiteInstance::CreateForFixedStoragePartition(
       context, real, ConfigFor(context, id));
 }
@@ -334,9 +331,9 @@ void KeepContainer(content::BrowserContext* context,
   if (id.empty()) {
     id = ContainerIdOf(source_site_instance);
   }
-  if (id.empty()) {
-    id = ContainerIdOf(source_contents);
-  }
+  // Not `source_contents`: chrome::Navigate fills in the active tab when
+  // nobody opened the new one (the new tab button, Ctrl+T, a bookmark), and a
+  // new tab made that way is a plain one. A link has its frame's SiteInstance.
   if (id.empty()) {
     return;
   }
