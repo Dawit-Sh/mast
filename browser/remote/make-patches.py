@@ -801,6 +801,7 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_infobar.h",\n'
     '      "//mast/browser/ui/mast_container_ui.cc",\n      "//mast/browser/ui/mast_container_ui.h",\n'
     '      "//mast/browser/ui/mast_menu_ids.h",\n'
+    '      "//mast/browser/ui/mast_sleep.cc",\n      "//mast/browser/ui/mast_sleep.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
     '      "//mast/browser/ui/mast_workspace_button.cc",\n      "//mast/browser/ui/mast_workspace_button.h",\n'
     '      "//mast/browser/ui/mast_workspace_hooks.h",\n'
@@ -1488,6 +1489,31 @@ edit(R, "chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc", lam
     '    PaintTabBackground(canvas, IsHoverAnimationActive(), std::nullopt);\n  }\n}\n',
     '    PaintTabBackground(canvas, IsHoverAnimationActive(), std::nullopt);\n  }\n'
     '  mast::PaintContainerMark(canvas, delegate_->GetView());\n}\n'))
+
+# Tab sleeping (mast/browser/ui/mast_sleep.h). Chromium's Memory Saver waits 2 to 6 hours
+# before a background tab sleeps, and never puts a tab to sleep once it has been visited more
+# than 15 times: Mast's time applies instead, to every tab. And a restart loads up to 20 of the
+# tabs it brings back in the background: in Mast they wait until they are opened, except the
+# ones that work in the background (a site allowed to notify, or one that updates its title).
+SLEEP_STATE_H = '#include "mast/common/mast_sleep_state.h"\n'
+edit(K, "chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc", lambda t: once(once(once(t,
+    '#include "chrome/browser/performance_manager/policies/memory_saver_mode_policy.h"\n',
+    '#include "chrome/browser/performance_manager/policies/memory_saver_mode_policy.h"\n' + SLEEP_STATE_H),
+    'base::TimeDelta MemorySaverModePolicy::GetTimeBeforeDiscardForCurrentMode()\n    const {\n',
+    'base::TimeDelta MemorySaverModePolicy::GetTimeBeforeDiscardForCurrentMode()\n    const {\n'
+    '  if (const int minutes = mast::SleepAfterMinutes()) {\n    return base::Minutes(minutes);\n  }\n'),
+    'int MemorySaverModePolicy::GetMaxNumRevisitsForCurrentMode() const {\n',
+    'int MemorySaverModePolicy::GetMaxNumRevisitsForCurrentMode() const {\n'
+    '  if (mast::SleepAfterMinutes()) {\n    return 1 << 30;\n  }\n'))
+edit(K, "chrome/browser/performance_manager/policies/background_tab_loading_policy.cc", lambda t: once(once(t,
+    '#include "chrome/browser/performance_manager/policies/background_tab_loading_policy.h"\n',
+    '#include "chrome/browser/performance_manager/policies/background_tab_loading_policy.h"\n' + SLEEP_STATE_H),
+    'bool BackgroundTabLoadingPolicy::ShouldLoad(\n    const PageNodeToLoadData& page_node_data) {\n',
+    'bool BackgroundTabLoadingPolicy::ShouldLoad(\n    const PageNodeToLoadData& page_node_data) {\n'
+    '  if (mast::RestoredTabsWait() && tabs_scored_ == page_nodes_to_load_.size() &&\n'
+    '      !page_node_data.UsesBackgroundCommunication()) {\n    return false;\n  }\n'))
+edit(K, "chrome/browser/performance_manager/BUILD.gn", lambda t: add_dep(t,
+    'source_set("impl") {', "//mast/common"))
 
 os.makedirs(WORK, exist_ok=True)
 json.dump(EDITS, open(os.path.join(WORK, "edits.json"), "w"), indent=1)

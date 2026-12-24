@@ -5,6 +5,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "components/tabs/public/tab_interface.h"
@@ -70,7 +71,8 @@ void ReopenInContainer(tabs::TabInterface* tab, const std::string& id);
 void DeleteContainer(Profile* profile, const std::string& id);
 
 // Opens chrome://mast/spaces, or switches to it if it's open.
-void ShowSpacesPage(BrowserWindowInterface* browser);
+void ShowSpacesPage(BrowserWindowInterface* browser,
+                    std::string_view tab = std::string_view());
 
 // The new tab button's menu (NewTabButtonMenuModel): adds "New container
 // tab" and "Workspaces" (mast_workspaces.h). The caller keeps the returned
@@ -79,8 +81,9 @@ std::vector<std::unique_ptr<ui::SimpleMenuModel>> AddNewTabButtonItems(
     ui::SimpleMenuModel* menu,
     BrowserWindowInterface* browser);
 
-// A tab's menu (TabMenuModel::Build): adds "Reopen in container" and "Move to
-// workspace" (mast_workspaces.h). The same ownership.
+// A tab's menu (TabMenuModel::Build): adds "Reopen in container", "Move to
+// workspace" (mast_workspaces.h) and "Sleep" (mast_sleep.h). The same
+// ownership.
 std::vector<std::unique_ptr<ui::SimpleMenuModel>> AddTabMenuItems(
     ui::SimpleMenuModel* menu,
     TabStripModel* tab_strip,

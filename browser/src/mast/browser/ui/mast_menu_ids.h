@@ -14,6 +14,7 @@ inline constexpr int kMastMenuRowFirst = 59000;
 inline constexpr int kContainerMenuRow = 59001;
 inline constexpr int kWorkspaceMenuRow = 59002;
 inline constexpr int kStackMenuRow = 59003;
+inline constexpr int kSleepMenuRow = 59004;
 inline constexpr int kMastMenuRowLast = 59099;
 
 // "Workspaces and containers" in the main menu: opens chrome://mast/spaces.

@@ -72,8 +72,20 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
 // is out (mast/browser/ui/mast_update_check.h).
 inline constexpr char kUpdateCheckedPref[] = "mast.update_checked";
 
+// Local State. Tab sleeping (mast/browser/ui/mast_sleep.h): how many minutes a
+// tab stays in the background before it goes to sleep (15, 30, 60, 120 or
+// 240), and whether a tab brought back by a restart waits until it is opened
+// instead of loading in the background. Whether tabs sleep at all is
+// Chromium's own Memory Saver switch; Mast turns it on once, the first time
+// it runs (kSleepSetUpPref), and leaves it to the user after that.
+inline constexpr char kSleepMinutesPref[] = "mast.sleep.minutes";
+inline constexpr char kSleepRestoredPref[] = "mast.sleep.restored_wait";
+inline constexpr char kSleepSetUpPref[] = "mast.sleep.set_up";
+inline constexpr int kSleepMinutesDefault = 30;
+
 // Mast's Local State prefs: blocks (MastBlocks, shared by every profile), the
-// Widevine answer (mast/common/mast_widevine_state.h) and the update check.
+// Widevine answer (mast/common/mast_widevine_state.h), the update check and
+// tab sleeping.
 void RegisterLocalStatePrefs(PrefRegistrySimple* registry);
 
 // New defaults for upstream Local State prefs (profiles hidden), called at the

@@ -23,6 +23,7 @@
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/ui/mast_container_ui.h"
+#include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "url/gurl.h"
@@ -104,6 +105,9 @@ void MastSpacesHandler::RegisterMessages() {
   On("containerOpen", &MastSpacesHandler::HandleContainerOpen);
   On("stacksAccordion", &MastSpacesHandler::HandleStacksAccordion);
   On("splitKeys", &MastSpacesHandler::HandleSplitKeys);
+  On("sleepMinutes", &MastSpacesHandler::HandleSleepMinutes);
+  On("sleepRestored", &MastSpacesHandler::HandleSleepRestored);
+  On("sleepOthers", &MastSpacesHandler::HandleSleepOthers);
 }
 
 void MastSpacesHandler::OnJavascriptAllowed() {
@@ -186,6 +190,11 @@ void MastSpacesHandler::Send() {
   state.Set("keys", prefs->GetString(kWorkspaceKeysPref));
   state.Set("accordion", prefs->GetBoolean(kStacksAccordionPref));
   state.Set("splitKeys", prefs->GetBoolean(kSplitKeysPref));
+  const SleepCount sleeping = CountSleeping(p);
+  state.Set("sleepMinutes", SleepMinutes());
+  state.Set("sleepRestored", RestoredTabsWaitSetting());
+  state.Set("tabsTotal", sleeping.tabs);
+  state.Set("tabsAsleep", sleeping.asleep);
   CallJavascriptFunction("mastSpaces", state);
 }
 
@@ -342,6 +351,29 @@ void MastSpacesHandler::HandleSplitKeys(const base::ListValue& args) {
   if (const std::optional<bool> on = Bool(args, 0)) {
     profile()->GetPrefs()->SetBoolean(kSplitKeysPref, *on);
   }
+  Send();
+}
+
+void MastSpacesHandler::HandleSleepMinutes(const base::ListValue& args) {
+  AllowJavascript();
+  if (const std::optional<int> minutes = Int(args, 0)) {
+    SetSleepMinutes(*minutes);
+  }
+  Send();
+}
+
+void MastSpacesHandler::HandleSleepRestored(const base::ListValue& args) {
+  AllowJavascript();
+  if (const std::optional<bool> wait = Bool(args, 0)) {
+    SetRestoredTabsWaitSetting(*wait);
+  }
+  Send();
+}
+
+// The window's other tabs: this page is the one in front, so it stays.
+void MastSpacesHandler::HandleSleepOthers(const base::ListValue& args) {
+  AllowJavascript();
+  SleepOtherTabs(browser());
   Send();
 }
 

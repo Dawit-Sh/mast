@@ -98,6 +98,7 @@
       <button role="tab" data-tab="workspaces">Workspaces</button>
       <button role="tab" data-tab="containers">Containers</button>
       <button role="tab" data-tab="stacks">Stacks and split</button>
+      <button role="tab" data-tab="memory">Memory</button>
     </div>
     <span class="meta" id="meta"></span>
   </header>
@@ -170,6 +171,42 @@
       </ul>
     </div>
   </section>
+
+  <section id="memory" role="tabpanel" hidden>
+    <p class="lede">A tab you leave alone goes to sleep. Its page leaves the computer's memory, the tab stays where it is, and the page loads again when you open it.</p>
+    <div class="box">
+      <div class="set">
+        <div class="t"><b>Put a tab to sleep after</b><span id="mem-hint"></span></div>
+        <div class="seg" id="mem-time" role="radiogroup" aria-label="How long a tab is left alone before it sleeps">
+          <button data-v="15">15 min</button>
+          <button data-v="30">30 min</button>
+          <button data-v="60">1 hour</button>
+          <button data-v="120">2 hours</button>
+          <button data-v="240">4 hours</button>
+          <button data-v="0">Never</button>
+        </div>
+      </div>
+      <div class="set">
+        <div class="t"><b>After a restart, load a tab when you open it</b><span>Every tab comes back, but only the ones in front load. Off, up to 20 load in the background at once.</span></div>
+        <button class="sw" id="mem-restored" role="switch" aria-label="After a restart, load a tab when you open it"></button>
+      </div>
+      <div class="set">
+        <div class="t"><b id="mem-count"></b><span>For one tab, right-click it and pick Sleep.</span></div>
+        <button class="pill" id="mem-now" type="button">Sleep this window's other tabs</button>
+      </div>
+    </div>
+    <div class="box">
+      <div class="box-h"><b>What stays awake</b></div>
+      <ul class="keys">
+        <li><span>The tab in front of each window, so a workspace that is off screen opens at once</span></li>
+        <li><span>Pinned tabs</span></li>
+        <li><span>Tabs that play sound, are in a call or share a screen</span></li>
+        <li><span>Tabs with a form you have started filling in</span></li>
+        <li><span>Sites you let send notifications</span></li>
+      </ul>
+    </div>
+    <p class="note">A sleeping tab keeps its place, its name and its icon. Stacks, split views, containers and workspaces stay as they are.</p>
+  </section>
 </div>
 <script>
 const $ = (s, r = document) => r.querySelector(s);
@@ -223,6 +260,7 @@ function meta() {
   $('#meta').textContent =
       tab === 'workspaces' ? (state.workspaces.length === 1 ? '1 workspace' : state.workspaces.length + ' workspaces')
     : tab === 'containers' ? (state.containers.length === 1 ? '1 container' : state.containers.length + ' containers')
+    : tab === 'memory' ? state.tabsAsleep + ' of ' + state.tabsTotal + ' asleep'
     : '';
 }
 
@@ -368,6 +406,18 @@ function render() {
     $('#' + id).classList.toggle('on', on);
     $('#' + id).setAttribute('aria-checked', on);
   }
+  for (const b of document.querySelectorAll('#mem-time button')) {
+    const on = Number(b.dataset.v) === state.sleepMinutes;
+    b.classList.toggle('on', on);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', on);
+  }
+  $('#mem-hint').textContent = state.sleepMinutes
+      ? 'Counted from when you last looked at the tab.'
+      : 'Tabs stay loaded until you close them or the computer runs short of memory.';
+  $('#mem-restored').classList.toggle('on', state.sleepRestored);
+  $('#mem-restored').setAttribute('aria-checked', state.sleepRestored);
+  $('#mem-count').textContent = state.tabsAsleep + ' of ' + state.tabsTotal + (state.tabsTotal === 1 ? ' tab is' : ' tabs are') + ' asleep now';
   meta();
 }
 
@@ -389,6 +439,9 @@ $('#ws-undo button').addEventListener('click', () => send('workspaceUndo'));
 for (const b of document.querySelectorAll('#ws-keys button')) b.addEventListener('click', () => send('workspaceKeys', b.dataset.v));
 $('#st-accordion').addEventListener('click', () => send('stacksAccordion', !state.accordion));
 $('#st-keys').addEventListener('click', () => send('splitKeys', !state.splitKeys));
+for (const b of document.querySelectorAll('#mem-time button')) b.addEventListener('click', () => send('sleepMinutes', Number(b.dataset.v)));
+$('#mem-restored').addEventListener('click', () => send('sleepRestored', !state.sleepRestored));
+$('#mem-now').addEventListener('click', () => send('sleepOthers'));
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send('spacesGet'));
 // The undo runs out by itself: look again while it is offered.
 setInterval(() => state && state.deleted && document.visibilityState === 'visible' && !typing() && send('spacesGet'), 5000);

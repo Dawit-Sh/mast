@@ -21,6 +21,9 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   MastBlocks::RegisterLocalStatePrefs(registry);
   registry->RegisterIntegerPref(kWidevinePref, kWidevineAsk);
   registry->RegisterTimePref(kUpdateCheckedPref, base::Time());
+  registry->RegisterIntegerPref(kSleepMinutesPref, kSleepMinutesDefault);
+  registry->RegisterBooleanPref(kSleepRestoredPref, true);
+  registry->RegisterBooleanPref(kSleepSetUpPref, false);
 }
 
 void SetLocalStateDefaults(PrefRegistrySimple* registry) {

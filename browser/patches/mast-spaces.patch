@@ -1,3 +1,67 @@
+diff -ruN a/chrome/browser/performance_manager/BUILD.gn b/chrome/browser/performance_manager/BUILD.gn
+--- a/chrome/browser/performance_manager/BUILD.gn
++++ b/chrome/browser/performance_manager/BUILD.gn
+@@ -160,6 +160,7 @@
+   public_deps = [ ":performance_manager" ]
+ 
+   deps = [
++    "//mast/common",
+     "//chrome/browser:browser_process",
+     "//chrome/browser/devtools",
+     "//chrome/browser/glic",
+diff -ruN a/chrome/browser/performance_manager/policies/background_tab_loading_policy.cc b/chrome/browser/performance_manager/policies/background_tab_loading_policy.cc
+--- a/chrome/browser/performance_manager/policies/background_tab_loading_policy.cc
++++ b/chrome/browser/performance_manager/policies/background_tab_loading_policy.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/performance_manager/policies/background_tab_loading_policy.h"
++#include "mast/common/mast_sleep_state.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -408,6 +409,10 @@
+ 
+ bool BackgroundTabLoadingPolicy::ShouldLoad(
+     const PageNodeToLoadData& page_node_data) {
++  if (mast::RestoredTabsWait() && tabs_scored_ == page_nodes_to_load_.size() &&
++      !page_node_data.UsesBackgroundCommunication()) {
++    return false;
++  }
+   if (tab_loads_started_ < min_tabs_to_load_) {
+     return true;
+   }
+diff -ruN a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/performance_manager/policies/memory_saver_mode_policy.h"
++#include "mast/common/mast_sleep_state.h"
+ 
+ #include "base/feature_list.h"
+ #include "base/notreached.h"
+@@ -219,6 +220,9 @@
+ 
+ base::TimeDelta MemorySaverModePolicy::GetTimeBeforeDiscardForCurrentMode()
+     const {
++  if (const int minutes = mast::SleepAfterMinutes()) {
++    return base::Minutes(minutes);
++  }
+   switch (mode_) {
+     case MemorySaverModeAggressiveness::kConservative:
+       return base::Hours(6);
+@@ -231,6 +235,9 @@
+ }
+ 
+ int MemorySaverModePolicy::GetMaxNumRevisitsForCurrentMode() const {
++  if (mast::SleepAfterMinutes()) {
++    return 1 << 30;
++  }
+   switch (mode_) {
+     case MemorySaverModeAggressiveness::kConservative:
+       return 5;
 diff -ruN a/chrome/browser/resource_coordinator/BUILD.gn b/chrome/browser/resource_coordinator/BUILD.gn
 --- a/chrome/browser/resource_coordinator/BUILD.gn
 +++ b/chrome/browser/resource_coordinator/BUILD.gn

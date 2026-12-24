@@ -30,6 +30,7 @@
 #include "mast/browser/mast_theme.h"
 #include "mast/browser/mast_wallpapers.h"
 #include "mast/browser/ui/mast_shortcuts.h"
+#include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_stacks.h"
 #include "mast/browser/ui/mast_tab_bar.h"
 #include "mast/browser/ui/mast_update_check.h"
@@ -138,6 +139,8 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   // before a tab could use them (once per profile is enough; again is free).
   AttachWorkspaces(browser);
   AttachStacks(browser);
+  // Tab sleeping: the settings are in place before the window has a tab.
+  StartSleep();
   if (browser && browser->GetProfile()) {
     FinishRemovedContainers(browser->GetProfile());
   }

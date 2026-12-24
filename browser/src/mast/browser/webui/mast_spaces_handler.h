@@ -55,6 +55,9 @@ class MastSpacesHandler : public content::WebUIMessageHandler {
   void HandleContainerOpen(const base::ListValue& args);
   void HandleStacksAccordion(const base::ListValue& args);
   void HandleSplitKeys(const base::ListValue& args);
+  void HandleSleepMinutes(const base::ListValue& args);
+  void HandleSleepRestored(const base::ListValue& args);
+  void HandleSleepOthers(const base::ListValue& args);
 
   PrefChangeRegistrar prefs_;
   base::WeakPtrFactory<MastSpacesHandler> weak_factory_{this};

@@ -24,6 +24,7 @@
 #include "content/public/browser/web_contents.h"
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/ui/mast_menu_ids.h"
+#include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "mast/common/mast_features.h"
 #include "ui/base/models/image_model.h"
@@ -275,10 +276,16 @@ void DeleteContainer(Profile* profile, const std::string& id) {
   }
 }
 
-void ShowSpacesPage(BrowserWindowInterface* browser) {
-  if (browser) {
-    ShowSingletonTab(browser, GURL(kSpacesUrl));
+void ShowSpacesPage(BrowserWindowInterface* browser, std::string_view tab) {
+  if (!browser) {
+    return;
   }
+  // The page opens the tab named after the "#" (spaces.html).
+  std::string url(kSpacesUrl);
+  if (!tab.empty()) {
+    url.append("#").append(tab);
+  }
+  ShowSingletonTab(browser, GURL(url));
 }
 
 std::vector<std::unique_ptr<ui::SimpleMenuModel>> AddNewTabButtonItems(
@@ -307,19 +314,24 @@ std::vector<std::unique_ptr<ui::SimpleMenuModel>> AddTabMenuItems(
   tabs::TabInterface* tab = tab_handle.Get();
   BrowserWindowInterface* browser =
       tab ? tab->GetBrowserWindowInterface() : nullptr;
-  if (!browser || !ContainersAvailable(browser->GetProfile())) {
+  if (!browser) {
     return owned;
   }
   menu->AddSeparator(ui::NORMAL_SEPARATOR);
-  owned.push_back(std::make_unique<ContainerMenu>(browser, tab));
-  menu->AddSubMenu(kContainerMenuRow, u"Reopen in container",
-                   owned.back().get());
-  if (std::unique_ptr<ui::SimpleMenuModel> workspaces =
-          WorkspaceMenuForTab(browser, tab_strip, tab_handle)) {
-    owned.push_back(std::move(workspaces));
-    menu->AddSubMenu(kWorkspaceMenuRow, u"Move to workspace",
+  // Containers and workspaces aren't for private windows; sleeping is.
+  if (ContainersAvailable(browser->GetProfile())) {
+    owned.push_back(std::make_unique<ContainerMenu>(browser, tab));
+    menu->AddSubMenu(kContainerMenuRow, u"Reopen in container",
                      owned.back().get());
+    if (std::unique_ptr<ui::SimpleMenuModel> workspaces =
+            WorkspaceMenuForTab(browser, tab_strip, tab_handle)) {
+      owned.push_back(std::move(workspaces));
+      menu->AddSubMenu(kWorkspaceMenuRow, u"Move to workspace",
+                       owned.back().get());
+    }
   }
+  owned.push_back(SleepMenuForTab(browser, tab_handle));
+  menu->AddSubMenu(kSleepMenuRow, u"Sleep", owned.back().get());
   return owned;
 }
 
