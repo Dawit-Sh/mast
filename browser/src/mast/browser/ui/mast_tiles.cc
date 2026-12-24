@@ -424,6 +424,11 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     return true;
   }
 
+  void Clear() {
+    sets_.clear();
+    Update();
+  }
+
   // A tile lets go of `contents`: Chromium is about to show it itself.
   void Release(content::WebContents* contents) {
     for (TilePane* pane : panes_) {
@@ -856,6 +861,23 @@ void AttachTiles(BrowserWindowInterface* browser) {
   All().emplace(browser, std::make_unique<Tiles>(
                              browser, browser_view->GetWidget(),
                              browser_view->multi_contents_view()));
+}
+
+bool TileTabs(BrowserWindowInterface* browser,
+              const std::vector<tabs::TabInterface*>& tabs,
+              TileLayout layout) {
+  Tiles* tiles = TilesOf(browser);
+  if (!tiles || tabs.size() < 2 || tabs.size() > kMaxTiles) {
+    return false;
+  }
+  tiles->Tile(tabs, layout);
+  return true;
+}
+
+void UntileAll(BrowserWindowInterface* browser) {
+  if (Tiles* tiles = TilesOf(browser)) {
+    tiles->Clear();
+  }
 }
 
 bool TileWithKeys(BrowserWindowInterface* browser, TileLayout layout) {

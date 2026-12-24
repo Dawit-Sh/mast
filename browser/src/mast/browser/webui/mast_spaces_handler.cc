@@ -2,6 +2,7 @@
 
 #include "mast/browser/webui/mast_spaces_handler.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,6 +25,7 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/ui/mast_container_ui.h"
 #include "mast/browser/ui/mast_sleep.h"
+#include "mast/browser/ui/mast_tiles.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "url/gurl.h"
@@ -108,6 +110,7 @@ void MastSpacesHandler::RegisterMessages() {
   On("sleepMinutes", &MastSpacesHandler::HandleSleepMinutes);
   On("sleepRestored", &MastSpacesHandler::HandleSleepRestored);
   On("sleepOthers", &MastSpacesHandler::HandleSleepOthers);
+  On("tile", &MastSpacesHandler::HandleTile);
 }
 
 void MastSpacesHandler::OnJavascriptAllowed() {
@@ -374,6 +377,42 @@ void MastSpacesHandler::HandleSleepRestored(const base::ListValue& args) {
 void MastSpacesHandler::HandleSleepOthers(const base::ListValue& args) {
   AllowJavascript();
   SleepOtherTabs(browser());
+  Send();
+}
+
+// For scripts (the first-run test), which can't select tabs or press the
+// keys: ["columns" | "rows" | "grid", [address, ...]] tiles this window's
+// tabs that show those addresses; with no addresses, untiles the window.
+// People tile from a tab's menu or with the keys.
+void MastSpacesHandler::HandleTile(const base::ListValue& args) {
+  AllowJavascript();
+  BrowserWindowInterface* window = browser();
+  const std::string* how = String(args, 0);
+  const base::ListValue* addresses =
+      args.size() > 1 ? args[1].GetIfList() : nullptr;
+  if (window && how && addresses) {
+    TabStripModel* model = window->GetTabStripModel();
+    std::vector<tabs::TabInterface*> found;
+    for (const base::Value& address : *addresses) {
+      for (int i = 0; address.is_string() && i < model->count(); ++i) {
+        tabs::TabInterface* tab = model->GetTabAtIndex(i);
+        if (tab->GetContents()->GetLastCommittedURL().spec() ==
+                address.GetString() &&
+            !std::ranges::contains(found, tab)) {
+          found.push_back(tab);
+          break;
+        }
+      }
+    }
+    if (addresses->empty()) {
+      UntileAll(window);
+    } else if (found.size() == addresses->size()) {
+      TileTabs(window, found,
+               *how == "rows"   ? TileLayout::kRows
+               : *how == "grid" ? TileLayout::kGrid
+                                : TileLayout::kColumns);
+    }
+  }
   Send();
 }
 

@@ -4,6 +4,7 @@
 #define MAST_BROWSER_UI_MAST_TILES_H_
 
 #include <memory>
+#include <vector>
 
 #include "components/tabs/public/tab_interface.h"
 #include "ui/menus/simple_menu_model.h"
@@ -38,6 +39,13 @@ enum class TileLayout { kColumns, kRows, kGrid };
 
 // For a normal window, from OnBrowserWindowReady. Lives until it closes.
 void AttachTiles(BrowserWindowInterface* browser);
+
+// Tiles `tabs` (two to four, all in `browser`'s window). False if it can't.
+bool TileTabs(BrowserWindowInterface* browser,
+              const std::vector<tabs::TabInterface*>& tabs,
+              TileLayout layout);
+// Every tiled tab of the window is a separate tab again.
+void UntileAll(BrowserWindowInterface* browser);
 
 // The keys (mast_stacks.cc). Tiles the selected tabs if three or four are
 // selected (two as well for a grid), or lays the active tab's tiles out
