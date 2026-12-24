@@ -40,7 +40,12 @@ powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Jobs 4    # the 
 - `build.ps1` regenerates Mast's patches from `remote/make-patches.py`, applies them to a
   clean tree, copies `src/mast` in, and configures. Each stage only reruns when its inputs
   change. Before the full build it compiles Mast's own files first, so a mistake there shows
-  in minutes.
+  early: after about 45 minutes on a first build (the generated headers they need come
+  first), in seconds on later ones.
+- `python browser\win\check-hooks.py` syntax-checks the Chromium files that carry Mast's
+  hooks, using the build's own compiler command. Those files come late in a full build, so
+  run it once the step above has passed, beside the build: about an hour for all of them,
+  nothing in the build is written. Results in `C:\src\logs\hookcheck\summary.txt`.
 - `-Jobs N` limits how many compiles run at once. A first build of Chromium takes many hours
   on a laptop; later builds only recompile what changed.
 - The patches written on Windows hold the same changes as the Linux ones. Only the order of
