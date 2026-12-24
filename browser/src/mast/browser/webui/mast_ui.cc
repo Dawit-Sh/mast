@@ -833,6 +833,14 @@ class MastHandler : public content::WebUIMessageHandler,
   base::WeakPtrFactory<MastHandler> weak_factory_{this};
 };
 
+// The part of a request that names the page. What follows a "?" or a "#" in
+// the address comes along with it ("spaces#memory" for
+// chrome://mast/spaces#memory, the Spaces page opened on one of its tabs, or
+// brought back by a restart), and a page is the same page with or without.
+std::string PagePath(const std::string& request) {
+  return request.substr(0, request.find_first_of("?#"));
+}
+
 }  // namespace
 
 MastUIConfig::MastUIConfig(std::string_view host)
@@ -864,7 +872,8 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
       "style-src 'self' 'unsafe-inline';");
   source->DisableTrustedTypesCSP();
   source->SetRequestFilter(
-      base::BindRepeating([](const std::string& path) {
+      base::BindRepeating([](const std::string& request) {
+        const std::string path = PagePath(request);
         return path.empty() || path == "index.html" || path == "welcome" ||
                path == "spaces" ||
                base::StartsWith(path, "wallpaper-") ||
@@ -872,8 +881,9 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
       }),
       base::BindRepeating(
           [](bool as_new_tab, PrefService* prefs,
-             const base::FilePath& wallpaper, const std::string& path,
+             const base::FilePath& wallpaper, const std::string& request,
              content::WebUIDataSource::GotDataCallback callback) {
+            const std::string path = PagePath(request);
             // Customize's image, wallpaper-<version>.jpg (the version only
             // keeps a replaced image out of the cache).
             if (base::StartsWith(path, "wallpaper-")) {

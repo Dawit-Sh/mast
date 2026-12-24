@@ -48,6 +48,17 @@ void StartSleep();
 int SleepMinutes();
 void SetSleepMinutes(int minutes);
 
+// The most tabs left awake at once; 0 for no limit. When more are loaded,
+// the ones not looked at for the longest go to sleep within a few seconds,
+// whatever the sleep time says, so a computer with little memory can hold
+// many tabs. The tab in front of each window, pinned tabs, tabs that play
+// sound, are recorded or shared, and tabs with a form the user has started
+// stay awake, and count. No limit unless the computer has little memory the
+// first time Mast runs (StartSleep) or the user sets one, and none while
+// tabs never sleep (SleepMinutes() is 0).
+int MaxAwakeTabs();
+void SetMaxAwakeTabs(int tabs);
+
 // Whether a tab brought back by a restart waits until it is opened.
 bool RestoredTabsWaitSetting();
 void SetRestoredTabsWaitSetting(bool wait);

@@ -799,8 +799,10 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_widevine.cc",\n      "//mast/browser/ui/mast_widevine.h",\n'
     '      "//mast/browser/ui/mast_update_check.cc",\n      "//mast/browser/ui/mast_update_check.h",\n'
     '      "//mast/browser/ui/mast_infobar.h",\n'
+    '      "//mast/browser/ui/mast_container_chip.cc",\n      "//mast/browser/ui/mast_container_chip.h",\n'
     '      "//mast/browser/ui/mast_container_ui.cc",\n      "//mast/browser/ui/mast_container_ui.h",\n'
     '      "//mast/browser/ui/mast_menu_ids.h",\n'
+    '      "//mast/browser/ui/mast_put_away.cc",\n      "//mast/browser/ui/mast_put_away.h",\n'
     '      "//mast/browser/ui/mast_sleep.cc",\n      "//mast/browser/ui/mast_sleep.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
     '      "//mast/browser/ui/mast_tile_hooks.h",\n'
@@ -1354,6 +1356,16 @@ edit(K, "chrome/browser/web_applications/commands/garbage_collect_storage_partit
     '  mast::KeepContainerFolders(profile_, &allowlist);  // Mast: tab containers\n'))
 edit(K, "chrome/browser/web_applications/BUILD.gn", lambda t: add_dep(t,
     'source_set("web_applications") {', "//mast/browser/containers"))
+
+# A temporary container's partition is in memory, in a profile that isn't. Chromium asks only
+# the profile before it gives a renderer a shader cache on the disk, so a temporary container
+# got a folder with three GPU caches in it. The partition is asked too.
+edit(K, "content/browser/renderer_host/render_process_host_impl.cc", lambda t: once(t,
+    '  if (!GetBrowserContext()->IsOffTheRecord() &&\n'
+    '      features::IsShaderDiskCacheEnabled(\n',
+    '  if (!GetBrowserContext()->IsOffTheRecord() &&\n'
+    '      !storage_partition_impl_->GetConfig().in_memory() &&  // Mast\n'
+    '      features::IsShaderDiskCacheEnabled(\n'))
 
 # A window opened with noopener from a container tab stays in the container. (One opened with
 # an opener already shares the opener's SiteInstance.) Chromium does the same for <webview>,

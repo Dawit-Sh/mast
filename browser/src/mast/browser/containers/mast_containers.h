@@ -14,6 +14,7 @@
 
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
+#include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -50,7 +51,7 @@ class SessionCommand;
 namespace mast {
 
 // The list: [{"id": "kqzmwrtb", "name": "Work", "color": 1}, ...], in the
-// user's order.
+// user's order. A temporary container also has "keeps": "tabs" or "quit".
 inline constexpr char kContainersPref[] = "mast.containers";
 // Ids of removed containers whose folders are still on disk. Their data is
 // cleared at once; the folder itself can only go while its partition isn't
@@ -61,10 +62,27 @@ inline constexpr char kContainersRemovedPref[] = "mast.containers_removed";
 // data (SessionTab::extra_data).
 inline constexpr char kContainerExtraDataKey[] = "mast_container";
 
+// How long a container keeps what its tabs store: the user's choice, per
+// container. A kept container stores on disk, like the profile itself. A
+// temporary one stores in memory only, so nothing of it can outlive Mast
+// (a quit, a crash, a power cut), and the first kind is also emptied a moment
+// after its last tab closes.
+enum class ContainerKeeps {
+  kAlways,          // "keep": until the container is deleted
+  kUntilTabsClose,  // "tabs": until its last tab closes
+  kUntilQuit,       // "quit": until Mast closes
+};
+// The names in the list and on chrome://mast/spaces. An unknown name is "keep".
+std::string_view ContainerKeepsName(ContainerKeeps keeps);
+ContainerKeeps ContainerKeepsFromName(std::string_view name);
+
 struct Container {
   std::string id;    // 8 letters a to z; never reused, never shown
   std::string name;  // UTF-8
   int color = 0;     // index into kContainerColors
+  ContainerKeeps keeps = ContainerKeeps::kAlways;
+
+  bool temporary() const { return keeps != ContainerKeeps::kAlways; }
 };
 
 // A container's mark. Soft tones that sit on near-black without glowing, like
@@ -99,7 +117,8 @@ std::optional<Container> FindContainer(content::BrowserContext* context,
 // A new one at the end of the list.
 Container AddContainer(content::BrowserContext* context,
                        std::string_view name,
-                       int color);
+                       int color,
+                       ContainerKeeps keeps = ContainerKeeps::kAlways);
 // Returns false if there is no such container.
 bool EditContainer(content::BrowserContext* context,
                    std::string_view id,
@@ -108,6 +127,56 @@ bool EditContainer(content::BrowserContext* context,
 bool MoveContainer(content::BrowserContext* context,
                    std::string_view id,
                    size_t to);
+// Changes how long container `id` keeps what it stores: the list only.
+// Returns false if there is no such container or it is that kind already. A
+// kept container and a temporary one store in different places, and a tab's
+// storage is chosen when the tab is made, so the caller reopens its tabs and
+// empties the old place (mast/browser/ui/mast_container_ui.h,
+// SetContainerKeeps).
+bool EditContainerKeeps(content::BrowserContext* context,
+                        std::string_view id,
+                        ContainerKeeps keeps);
+// Erases what container `id` holds now in one of its two places, memory
+// (`in_memory`) or disk: cookies, storage, the HTTP cache, saved HTTP
+// sign-ins, open connections. The container itself stays.
+void EmptyContainerStore(content::BrowserContext* context,
+                         std::string_view id,
+                         bool in_memory);
+// The "until its tabs close" containers that have had a tab since they were
+// last emptied. After a tab has closed, the caller empties those with no tab
+// left: it knows the tab strips, this target doesn't.
+std::vector<std::string> ContainersToEmpty(content::BrowserContext* context);
+void EmptyContainer(content::BrowserContext* context, std::string_view id);
+
+// --- What a container holds, and clearing a part of it ---------------------
+
+// The sites container `id` holds cookies for. A sign-in is a cookie, so this
+// is where the container is signed in (and where it only was greeted with a
+// cookie: the two can't be told apart from outside). Registrable domains
+// ("google.com" for accounts.google.com), each once, sorted. `callback` runs
+// later, always; with nothing for a container that holds none or is gone.
+using ContainerSitesCallback =
+    base::OnceCallback<void(std::vector<std::string>)>;
+void GetContainerSites(content::BrowserContext* context,
+                       std::string_view id,
+                       ContainerSitesCallback callback);
+
+enum class ContainerData {
+  kCookies,     // sign-ins
+  kCache,       // copies of pages and pictures; nothing is lost with it
+  kSiteData,    // what sites saved: local storage, databases, service workers
+  kEverything,
+};
+// Erases one part of what container `id` holds: for one site (`site` as
+// GetContainerSites gives it), or for every site if `site` is empty. The
+// cache is one store, so it goes whole or not at all: with a `site`, kCache
+// does nothing and kEverything leaves it. `done` runs when it is gone,
+// always.
+void ClearContainerData(content::BrowserContext* context,
+                        std::string_view id,
+                        ContainerData what,
+                        std::string_view site,
+                        base::OnceClosure done);
 // Takes it off the list and deletes what it stored: cookies, storage and
 // cache now, the folder at the next start. The caller closes its tabs first
 // (mast/browser/ui/mast_container_ui.h), since an open tab would write again.
@@ -121,7 +190,9 @@ void RemoveContainer(content::BrowserContext* context, std::string_view id);
 void KeepContainerFolders(content::BrowserContext* context,
                           std::unordered_set<base::FilePath>* paths);
 // At startup, before any tab loads: deletes the folders of containers removed
-// in an earlier run. Only the first call for a profile does anything.
+// in an earlier run, and what a container that is temporary now still has on
+// disk from when it was a kept one. Only the first call for a profile does
+// anything.
 void FinishRemovedContainers(content::BrowserContext* context);
 
 // The container of a tab or a SiteInstance; empty for a plain tab.

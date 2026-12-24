@@ -4,14 +4,17 @@
 
 #include <algorithm>
 #include <memory>
+#include <set>
 #include <utility>
 
+#include "base/barrier_closure.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
 #include "base/supports_user_data.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "components/prefs/pref_registry_simple.h"
@@ -24,13 +27,18 @@
 #include "components/user_prefs/user_prefs.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_url_handler.h"
+#include "content/public/browser/browsing_data_filter_builder.h"
 #include "content/public/browser/security_principal.h"
 #include "content/public/browser/site_instance.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/storage_partition_config.h"
 #include "content/public/common/url_utils.h"
+#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "net/cookies/canonical_cookie.h"
 #include "services/network/public/mojom/clear_data_filter.mojom.h"
+#include "services/network/public/mojom/cookie_manager.mojom.h"
 #include "services/network/public/mojom/network_context.mojom.h"
+#include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "url/gurl.h"
 
 namespace mast {
@@ -54,11 +62,15 @@ std::string DomainFor(std::string_view id) {
   return std::string(kDomainPrefix) + std::string(id);
 }
 
+// A kept container's partition is on disk. A temporary one's is in memory:
+// nothing of it is ever written, so nothing can outlive Mast. The two are
+// different partitions of the same domain, and a container uses one of them
+// at a time (ContainerSiteInstance picks by the container's kind).
 content::StoragePartitionConfig ConfigFor(content::BrowserContext* context,
-                                          std::string_view id) {
+                                          std::string_view id,
+                                          bool in_memory) {
   return content::StoragePartitionConfig::Create(
-      context, DomainFor(id), /*partition_name=*/std::string(),
-      /*in_memory=*/false);
+      context, DomainFor(id), /*partition_name=*/std::string(), in_memory);
 }
 
 PrefService* Prefs(content::BrowserContext* context) {
@@ -80,14 +92,21 @@ std::optional<Container> FromValue(const base::Value& value) {
   container.name = *name;
   container.color = std::clamp(dict->FindInt("color").value_or(0), 0,
                                static_cast<int>(kContainerColors.size()) - 1);
+  if (const std::string* keeps = dict->FindString("keeps")) {
+    container.keeps = ContainerKeepsFromName(*keeps);
+  }
   return container;
 }
 
 base::DictValue ToValue(const Container& container) {
-  return base::DictValue()
-      .Set("id", container.id)
-      .Set("name", container.name)
-      .Set("color", container.color);
+  base::DictValue value = base::DictValue()
+                              .Set("id", container.id)
+                              .Set("name", container.name)
+                              .Set("color", container.color);
+  if (container.temporary()) {
+    value.Set("keeps", std::string(ContainerKeepsName(container.keeps)));
+  }
+  return value;
 }
 
 std::string NewId(const std::vector<Container>& taken, PrefService* prefs) {
@@ -123,6 +142,84 @@ void Obliterate(content::BrowserContext* context,
                                            std::move(done));
 }
 
+// Erases everything a loaded partition holds. ClearData leaves the network
+// layer's own caches alone: those are asked one by one.
+void ClearPartition(content::StoragePartition* partition) {
+  // All except the shader cache, as AsyncObliterateStoragePartition does.
+  partition->ClearData(
+      content::StoragePartition::REMOVE_DATA_MASK_ALL &
+          ~static_cast<uint32_t>(
+              content::StoragePartition::REMOVE_DATA_MASK_SHADER_CACHE),
+      blink::StorageKey(), base::Time(), base::Time::Max(), base::DoNothing());
+  network::mojom::NetworkContext* network = partition->GetNetworkContext();
+  network->ClearHttpCache(base::Time(), base::Time::Max(), nullptr,
+                          base::DoNothing());
+  network->ClearHttpAuthCache(base::Time(), base::Time::Max(), nullptr,
+                              base::DoNothing());
+  network->CloseAllConnections(base::DoNothing());
+}
+
+// What ClearData is asked for, apart from cookies: what sites saved. Not the
+// shader cache, as in ClearPartition.
+constexpr uint32_t kSiteDataMask =
+    content::StoragePartition::REMOVE_DATA_MASK_ALL &
+    ~static_cast<uint32_t>(content::StoragePartition::REMOVE_DATA_MASK_COOKIES) &
+    ~static_cast<uint32_t>(
+        content::StoragePartition::REMOVE_DATA_MASK_SHADER_CACHE);
+
+// The store container `id` uses now. A kept one is loaded if need be (its
+// cookies are in its folder). A temporary one that isn't loaded holds nothing.
+content::StoragePartition* StoreOf(content::BrowserContext* context,
+                                   std::string_view id) {
+  const std::optional<Container> container = FindContainer(context, id);
+  if (!container) {
+    return nullptr;
+  }
+  return context->GetStoragePartition(
+      ConfigFor(context, id, container->temporary()),
+      /*can_create=*/!container->temporary());
+}
+
+// A cookie's site: "google.com" for ".accounts.google.com". A host with no
+// registrable domain (an address, localhost) is its own site.
+std::string SiteOf(const net::CanonicalCookie& cookie) {
+  const std::string host = cookie.DomainWithoutDot();
+  const std::string site =
+      net::registry_controlled_domains::GetDomainAndRegistry(
+          host, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+  return site.empty() ? host : site;
+}
+
+void ListSites(ContainerSitesCallback callback,
+               const std::vector<net::CanonicalCookie>& cookies) {
+  std::set<std::string> sites;
+  for (const net::CanonicalCookie& cookie : cookies) {
+    std::string site = SiteOf(cookie);
+    if (!site.empty()) {
+      sites.insert(std::move(site));
+    }
+  }
+  std::move(callback).Run(
+      std::vector<std::string>(sites.begin(), sites.end()));
+}
+
+// The "until its tabs close" containers that got a tab since they were last
+// emptied (ContainersToEmpty), kept with the profile.
+struct UsedContainers : public base::SupportsUserData::Data {
+  std::set<std::string> ids;
+};
+const void* const kUsedKey = &kUsedKey;
+
+std::set<std::string>& Used(content::BrowserContext* context) {
+  auto* used = static_cast<UsedContainers*>(context->GetUserData(kUsedKey));
+  if (!used) {
+    auto made = std::make_unique<UsedContainers>();
+    used = made.get();
+    context->SetUserData(kUsedKey, std::move(made));
+  }
+  return used->ids;
+}
+
 // Set on a profile once FinishRemovedContainers has run for it.
 const void* const kRemovedFinishedKey = &kRemovedFinishedKey;
 
@@ -142,6 +239,28 @@ SkColor ContainerSkColor(int color) {
                               color, 0,
                               static_cast<int>(kContainerColors.size()) - 1)]
       .color;
+}
+
+std::string_view ContainerKeepsName(ContainerKeeps keeps) {
+  switch (keeps) {
+    case ContainerKeeps::kUntilTabsClose:
+      return "tabs";
+    case ContainerKeeps::kUntilQuit:
+      return "quit";
+    case ContainerKeeps::kAlways:
+      break;
+  }
+  return "keep";
+}
+
+ContainerKeeps ContainerKeepsFromName(std::string_view name) {
+  if (name == "tabs") {
+    return ContainerKeeps::kUntilTabsClose;
+  }
+  if (name == "quit") {
+    return ContainerKeeps::kUntilQuit;
+  }
+  return ContainerKeeps::kAlways;
 }
 
 void RegisterContainerPrefs(PrefRegistrySimple* registry) {
@@ -182,7 +301,8 @@ std::optional<Container> FindContainer(content::BrowserContext* context,
 
 Container AddContainer(content::BrowserContext* context,
                        std::string_view name,
-                       int color) {
+                       int color,
+                       ContainerKeeps keeps) {
   Container container;
   if (!ContainersAvailable(context)) {
     return container;
@@ -192,6 +312,7 @@ Container AddContainer(content::BrowserContext* context,
   container.name = std::string(name);
   container.color =
       std::clamp(color, 0, static_cast<int>(kContainerColors.size()) - 1);
+  container.keeps = keeps;
   ScopedListPrefUpdate(prefs, kContainersPref)->Append(ToValue(container));
   return container;
 }
@@ -238,6 +359,149 @@ bool MoveContainer(content::BrowserContext* context,
   return true;
 }
 
+bool EditContainerKeeps(content::BrowserContext* context,
+                        std::string_view id,
+                        ContainerKeeps keeps) {
+  const std::optional<Container> now = FindContainer(context, id);
+  if (!now || now->keeps == keeps) {
+    return false;
+  }
+  ScopedListPrefUpdate update(Prefs(context), kContainersPref);
+  for (base::Value& value : update.Get()) {
+    std::optional<Container> container = FromValue(value);
+    if (container && container->id == id) {
+      container->keeps = keeps;
+      value = base::Value(ToValue(*container));
+      // Its open tabs were made under another kind: it is emptied when they
+      // have closed all the same (or now, if it has none).
+      if (keeps == ContainerKeeps::kUntilTabsClose) {
+        Used(context).insert(container->id);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+void EmptyContainerStore(content::BrowserContext* context,
+                         std::string_view id,
+                         bool in_memory) {
+  if (!context || !IsContainerId(id)) {
+    return;
+  }
+  // Only if it is loaded: a store nothing has opened in this run has nothing
+  // in memory, and its folder (a kept one's) is not this call's to delete.
+  if (content::StoragePartition* partition = context->GetStoragePartition(
+          ConfigFor(context, id, in_memory), /*can_create=*/false)) {
+    ClearPartition(partition);
+  }
+}
+
+std::vector<std::string> ContainersToEmpty(content::BrowserContext* context) {
+  std::vector<std::string> ids;
+  if (!ContainersAvailable(context)) {
+    return ids;
+  }
+  std::set<std::string>& used = Used(context);
+  for (auto it = used.begin(); it != used.end();) {
+    const std::optional<Container> container = FindContainer(context, *it);
+    if (!container || container->keeps != ContainerKeeps::kUntilTabsClose) {
+      it = used.erase(it);  // deleted, or of another kind now
+      continue;
+    }
+    ids.push_back(*it);
+    ++it;
+  }
+  return ids;
+}
+
+void EmptyContainer(content::BrowserContext* context, std::string_view id) {
+  if (!context) {
+    return;
+  }
+  Used(context).erase(std::string(id));
+  EmptyContainerStore(context, id, /*in_memory=*/true);
+  EmptyContainerStore(context, id, /*in_memory=*/false);
+}
+
+void GetContainerSites(content::BrowserContext* context,
+                       std::string_view id,
+                       ContainerSitesCallback callback) {
+  content::StoragePartition* store =
+      ContainersAvailable(context) ? StoreOf(context, id) : nullptr;
+  if (!store) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(std::move(callback), std::vector<std::string>()));
+    return;
+  }
+  store->GetCookieManagerForBrowserProcess()->GetAllCookies(
+      base::BindOnce(&ListSites, std::move(callback)));
+}
+
+void ClearContainerData(content::BrowserContext* context,
+                        std::string_view id,
+                        ContainerData what,
+                        std::string_view site,
+                        base::OnceClosure done) {
+  content::StoragePartition* store =
+      ContainersAvailable(context) ? StoreOf(context, id) : nullptr;
+  const bool cookies =
+      what == ContainerData::kCookies || what == ContainerData::kEverything;
+  const bool site_data =
+      what == ContainerData::kSiteData || what == ContainerData::kEverything;
+  const bool cache = site.empty() && (what == ContainerData::kCache ||
+                                      what == ContainerData::kEverything);
+  const int parts = (cookies ? 1 : 0) + (site_data ? 1 : 0) + (cache ? 1 : 0);
+  if (!store || parts == 0) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
+                                                             std::move(done));
+    return;
+  }
+  const base::RepeatingClosure part_done =
+      base::BarrierClosure(parts, std::move(done));
+  if (cookies) {
+    network::mojom::CookieDeletionFilterPtr filter =
+        network::mojom::CookieDeletionFilter::New();
+    if (!site.empty()) {
+      filter->including_domains = std::vector<std::string>{std::string(site)};
+    }
+    store->GetCookieManagerForBrowserProcess()->DeleteCookies(
+        std::move(filter),
+        base::BindOnce([](base::OnceClosure then, uint32_t) {
+          std::move(then).Run();
+        }, part_done));
+    if (site.empty()) {
+      // Sign-ins the network layer holds besides cookies.
+      store->GetNetworkContext()->ClearHttpAuthCache(
+          base::Time(), base::Time::Max(), nullptr, base::DoNothing());
+    }
+  }
+  if (site_data) {
+    if (site.empty()) {
+      store->ClearData(kSiteDataMask, blink::StorageKey(), base::Time(),
+                       base::Time::Max(), part_done);
+    } else {
+      std::unique_ptr<content::BrowsingDataFilterBuilder> filter =
+          content::BrowsingDataFilterBuilder::Create(
+              content::BrowsingDataFilterBuilder::Mode::kDelete);
+      filter->AddRegisterableDomain(std::string(site));
+      store->ClearData(kSiteDataMask, filter.get(),
+                       content::StoragePartition::StorageKeyPolicyMatcherFunction(),
+                       /*cookie_deletion_filter=*/nullptr,
+                       /*perform_storage_cleanup=*/false, base::Time(),
+                       base::Time::Max(), part_done);
+    }
+  }
+  if (cache) {
+    store->GetNetworkContext()->ClearHttpCache(base::Time(), base::Time::Max(),
+                                               nullptr, part_done);
+    store->ClearCodeCaches(base::Time(), base::Time::Max(),
+                           base::RepeatingCallback<bool(const GURL&)>(),
+                           base::DoNothing());
+  }
+}
+
 void RemoveContainer(content::BrowserContext* context, std::string_view id) {
   if (!ContainersAvailable(context) || !FindContainer(context, id)) {
     return;
@@ -252,12 +516,9 @@ void RemoveContainer(content::BrowserContext* context, std::string_view id) {
   }
   ScopedListPrefUpdate(prefs, kContainersRemovedPref)->Append(std::string(id));
 
-  // The HTTP cache isn't part of what Obliterate clears in a loaded partition.
-  if (content::StoragePartition* partition = context->GetStoragePartition(
-          ConfigFor(context, id), /*can_create=*/false)) {
-    partition->GetNetworkContext()->ClearHttpCache(
-        base::Time(), base::Time::Max(), nullptr, base::DoNothing());
-  }
+  // Both of its places, if loaded: Obliterate clears a loaded partition's
+  // data but not the network layer's caches. Then the folder.
+  EmptyContainer(context, id);
   Obliterate(context, std::string(id));
 }
 
@@ -267,6 +528,10 @@ void KeepContainerFolders(content::BrowserContext* context,
     return;
   }
   for (const Container& container : GetContainers(context)) {
+    // A temporary container has no folder to keep.
+    if (container.temporary()) {
+      continue;
+    }
     // Where Chromium keeps a partition domain's folder
     // (content/browser/storage_partition_impl_map.cc).
     paths->insert(context->GetPath()
@@ -306,6 +571,14 @@ void FinishRemovedContainers(content::BrowserContext* context) {
     Obliterate(context, id,
                base::BindOnce(&ForgetRemoved, context->GetWeakPtr(), id));
   }
+  // A temporary container stores in memory. What it has on disk is from when
+  // it was a kept one, and goes too: its tabs that come back use the memory
+  // partition, so nothing has the folder open.
+  for (const Container& container : GetContainers(context)) {
+    if (container.temporary()) {
+      Obliterate(context, container.id);
+    }
+  }
 }
 
 std::string ContainerIdOf(content::SiteInstance* site_instance) {
@@ -339,8 +612,12 @@ scoped_refptr<content::SiteInstance> ContainerSiteInstance(
     content::BrowserContext* context,
     const GURL& url,
     std::string_view id) {
-  if (!FindContainer(context, id)) {
+  const std::optional<Container> container = FindContainer(context, id);
+  if (!container) {
     return nullptr;
+  }
+  if (container->keeps == ContainerKeeps::kUntilTabsClose) {
+    Used(context).insert(container->id);
   }
   // The address that will really load (chrome://newtab becomes the new tab
   // page's own), as tab_util::GetSiteInstanceForNewTab does.
@@ -351,7 +628,7 @@ scoped_refptr<content::SiteInstance> ContainerSiteInstance(
   // (the hook in content/browser/browsing_instance.cc), and the partition is
   // kept with the site.
   return content::SiteInstance::CreateForFixedStoragePartition(
-      context, real, ConfigFor(context, id));
+      context, real, ConfigFor(context, id, container->temporary()));
 }
 
 void SetContainerForNextTab(std::string_view id) {

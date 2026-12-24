@@ -29,6 +29,8 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/mast_theme.h"
 #include "mast/browser/mast_wallpapers.h"
+#include "mast/browser/ui/mast_container_chip.h"
+#include "mast/browser/ui/mast_container_ui.h"
 #include "mast/browser/ui/mast_shortcuts.h"
 #include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_stacks.h"
@@ -146,6 +148,8 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   StartSleep();
   if (browser && browser->GetProfile()) {
     FinishRemovedContainers(browser->GetProfile());
+    // And the temporary ones forget when their last tab has closed.
+    WatchContainers(browser->GetProfile());
   }
   // Widevine on request (Spotify, Netflix), and the tarball's update check:
   // once for the whole browser.
@@ -198,6 +202,18 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
     const std::optional<size_t> from = toolbar->GetIndexOf(forward);
     if (at && from) {
       toolbar->ReorderChildView(forward, *from < *at ? *at : *at + 1);
+    }
+  }
+  // The container of the tab in front, by name, after the address group
+  // (mast_container_chip.h). Hidden for a plain tab. Not in a private window.
+  if (!browser->GetProfile()->IsOffTheRecord()) {
+    views::View* last = toolbar->forward_button();
+    if (!last) {
+      last = location_bar;
+    }
+    if (const std::optional<size_t> at = toolbar->GetIndexOf(last)) {
+      toolbar->AddChildViewAt(std::make_unique<MastContainerChip>(browser),
+                              *at + 1);
     }
   }
   // No reload button in the one row; Ctrl+R and F5 still reload.

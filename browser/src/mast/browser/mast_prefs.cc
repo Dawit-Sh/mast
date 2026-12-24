@@ -24,6 +24,7 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   registry->RegisterIntegerPref(kSleepMinutesPref, kSleepMinutesDefault);
   registry->RegisterBooleanPref(kSleepRestoredPref, true);
   registry->RegisterBooleanPref(kSleepSetUpPref, false);
+  registry->RegisterIntegerPref(kSleepMaxAwakePref, 0);
 }
 
 void SetLocalStateDefaults(PrefRegistrySimple* registry) {
@@ -68,6 +69,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterStringPref(kWorkspaceKeysPref, "ctrl+shift");
   registry->RegisterBooleanPref(kStacksAccordionPref, true);
   registry->RegisterBooleanPref(kSplitKeysPref, true);
+  registry->RegisterListPref(kPutAwayPref);
+  registry->RegisterBooleanPref(kPutAwayCopiesPref, false);
 }
 
 }  // namespace mast

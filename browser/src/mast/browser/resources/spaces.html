@@ -11,12 +11,12 @@
    this page: nothing here is blocked. */
 .sp { max-width: 760px; margin: 0 auto; padding: 56px 32px 96px; }
 .sp header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.sp .tabs { display: flex; align-items: baseline; gap: 22px; margin: 0; }
-.sp .tabs button { padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-3); font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.sp .tabs { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin: 0; }
+.sp .tabs button { flex: none; white-space: nowrap; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text-3); font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
 .sp .tabs button:hover { color: var(--text-2); }
 .sp .tabs button.on { color: var(--text); }
 .sp .tabs button:focus:not(:focus-visible) { outline: none; }
-.sp .meta { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.sp .meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text-3); font-size: 12px; white-space: nowrap; }
 /* The hidden attribute wins over the display rules below (the undo row is a flex row). */
 .sp [hidden] { display: none !important; }
 .sp .lede { margin: 0 0 16px; color: var(--text-2); max-width: 560px; }
@@ -37,6 +37,7 @@
 .sp .row:hover .grip, .sp .row:focus-within .grip { opacity: 1; }
 .sp .dot { width: 22px; height: 22px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; display: flex; align-items: center; justify-content: center; }
 .sp .dot i { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.sp .dot.ring i { background: none; box-shadow: inset 0 0 0 2px var(--c); }
 .sp .dot:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
 .sp .row input { height: 28px; margin: 0; padding: 0 8px; border: 0; border-radius: 6px; outline: 0; background: none; color: var(--text); font-size: 13px; font-weight: 500; }
 .sp .row input:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -58,6 +59,34 @@
 .sp .swatches button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
 .sp .swatches button.on { box-shadow: inset 0 0 0 1.5px var(--text-2); }
 .sp .swatches span { margin-left: 6px; color: var(--text-3); font-size: 12px; }
+/* A container's kind, in its row: opens the panel under the row. */
+.sp .row .kind { flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.sp .row .kind:hover, .sp .row .kind[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+/* The panel: how long the container keeps its data, and its open tabs. */
+.sp .panel { margin: 0 6px 8px 26px; padding: 2px 0 6px; border-top: 1px solid var(--line); }
+.sp .panel .set { padding-left: 8px; }
+.sp .panel h4 { margin: 8px 8px 4px; color: var(--text-3); font-size: 12px; font-weight: 600; }
+.sp .panel .tab { display: flex; align-items: baseline; gap: 12px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13px; text-align: left; }
+.sp .panel .tab:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.sp .panel .tab span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sp .panel .tab small { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); font-size: 12px; }
+.sp .panel .none { padding: 4px 8px 6px; color: var(--text-3); font-size: 12px; }
+.sp .panel .site { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 2px 0 0; border-radius: 6px; }
+.sp .panel .site:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.sp .panel .site .tab { flex: 1; min-width: 0; width: auto; }
+.sp .panel .site .tab:hover { background: none; }
+.sp .panel .clear { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 2px 8px 4px; }
+.sp .panel .clear span { color: var(--text-3); font-size: 12px; }
+.sp .panel .ask { margin: 2px 0 4px; }
+.sp .away .tab { display: flex; align-items: baseline; gap: 12px; flex: 1; min-width: 0; height: 30px; padding: 0 8px 0 0; border: 0; background: none; color: var(--text); font-size: 13px; text-align: left; }
+.sp .away .tab span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sp .away .tab small { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-3); font-size: 12px; }
+.sp .away .line { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 2px 0 6px; border-radius: 6px; }
+.sp .away .line:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.sp .away .mark { width: 10px; height: 10px; flex: none; margin: 0 6px 0 2px; border-radius: 50%; background: var(--c, transparent); box-sizing: border-box; }
+.sp .away .mark.ring { background: none; border: 2px solid var(--c); }
+.sp .away .copy { height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: var(--surface); color: var(--text-2); font-size: 11px; flex: none; }
+.sp .away .copy:hover { color: var(--text); }
 /* Deleting a container can't be undone: the row asks first. */
 .sp .ask { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 6px 6px 12px; border-radius: 6px; background: var(--pressed); }
 .sp .ask p { flex: 1; min-width: 0; margin: 0; color: var(--text-2); }
@@ -68,12 +97,12 @@
 .sp .undo { display: flex; align-items: center; gap: 8px; height: 40px; margin-top: 12px; padding: 0 6px 0 14px; border-radius: 10px; background: var(--field); color: var(--text-2); }
 .sp .undo span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* A setting: what it is, and its control at the right. */
-.sp .set { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 8px 8px 8px 12px; border-radius: 6px; }
+.sp .set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 52px; padding: 8px 8px 8px 12px; border-radius: 6px; }
 .sp .set + .set { border-top: 1px solid var(--line); border-radius: 0; }
-.sp .set .t { flex: 1; min-width: 0; }
+.sp .set .t { flex: 1 1 220px; min-width: 0; }
 .sp .set .t b { display: block; font-weight: 600; }
 .sp .set .t span { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; }
-.sp .seg { display: inline-flex; flex: none; padding: 2px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+.sp .seg { display: inline-flex; flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; padding: 2px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 .sp .seg button { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .sp .seg button:hover { color: var(--text); }
 .sp .seg button.on { background: var(--pressed); color: var(--text); }
@@ -87,7 +116,10 @@
 .sp .keys span { flex: 1; min-width: 0; color: var(--text-2); }
 .sp kbd { display: inline-block; min-width: 20px; padding: 2px 6px; border-radius: 5px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text); font: inherit; font-size: 12px; font-weight: 600; text-align: center; white-space: nowrap; }
+.sp .seg.off { opacity: 0.45; }
 .sp .note { margin: 12px 2px 0; color: var(--text-3); font-size: 12px; max-width: 600px; }
+.sp .note a { color: var(--text-2); text-decoration: underline; text-underline-offset: 2px; }
+.sp .note a:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .sp .sw::after { transition: none; } }
 </style>
 </head>
@@ -99,6 +131,7 @@
       <button role="tab" data-tab="containers">Containers</button>
       <button role="tab" data-tab="stacks">Stacks and split</button>
       <button role="tab" data-tab="memory">Memory</button>
+      <button role="tab" data-tab="away">Put away</button>
     </div>
     <span class="meta" id="meta"></span>
   </header>
@@ -128,15 +161,19 @@
   </section>
 
   <section id="containers" role="tabpanel" hidden>
-    <p class="lede">A container keeps its own sign-ins, cookies and site data, apart from every other tab. Open one site as two people at once, or keep a shop or a bank away from the rest of your browsing.</p>
+    <p class="lede">A container has its own sign-ins, cookies and site data, apart from every other tab. Open one site as two people at once, or keep a shop or a bank away from the rest of your browsing. Each container keeps what it holds, or is temporary and forgets it: your choice.</p>
     <div class="box">
       <div id="ct-rows"></div>
       <form class="add" id="ct-add">
         <input id="ct-new" maxlength="40" placeholder="New container" autocomplete="off" spellcheck="false" aria-label="New container's name">
+        <div class="seg" id="ct-new-keeps" role="radiogroup" aria-label="How long the new container keeps its data">
+          <button type="button" role="radio" data-v="keep" title="Sign-ins and site data stay until you delete the container">Keep</button>
+          <button type="button" role="radio" data-v="tabs" title="Held in memory only, and forgotten when its last tab closes. You can change this later.">Temporary</button>
+        </div>
         <button class="pill" type="submit">Add</button>
       </form>
     </div>
-    <p class="note">Open a tab in a container from the new tab button's menu (right-click it), or right-click a tab and pick Reopen in container. Links and new windows a container tab opens stay in it, and the tab keeps a short line in the container's colour. Sites you have blocked are blocked in every container.</p>
+    <p class="note">Open a tab in a container from the new tab button's menu (right-click it), or right-click a tab and pick Reopen in container. Links and new windows a container tab opens stay in it. The tab keeps a short line in the container's colour (in dashes if the container is temporary), and the container's name shows after the address bar. Click a container's kind (or its name beside the address bar) to change it, to see its open tabs and the sites it is signed in to, and to sign it out or clear what it holds. Tabs outside any container share the profile's own store: <a href="chrome://settings/content/all">see or clear that in Settings</a>. A temporary container forgets sign-ins and site data; the history of pages you opened is kept as for any tab. Sites you have blocked are blocked in every container.</p>
   </section>
 
   <section id="stacks" role="tabpanel" hidden>
@@ -199,6 +236,16 @@
         </div>
       </div>
       <div class="set">
+        <div class="t"><b>Keep at most this many tabs awake</b><span id="mem-max-hint"></span></div>
+        <div class="seg" id="mem-max" role="radiogroup" aria-label="The most tabs left awake at once">
+          <button data-v="5">5</button>
+          <button data-v="10">10</button>
+          <button data-v="20">20</button>
+          <button data-v="40">40</button>
+          <button data-v="0">No limit</button>
+        </div>
+      </div>
+      <div class="set">
         <div class="t"><b>After a restart, load a tab when you open it</b><span>Every tab comes back, but only the ones in front load. Off, up to 20 load in the background at once.</span></div>
         <button class="sw" id="mem-restored" role="switch" aria-label="After a restart, load a tab when you open it"></button>
       </div>
@@ -217,7 +264,24 @@
         <li><span>Sites you let send notifications</span></li>
       </ul>
     </div>
-    <p class="note">A sleeping tab keeps its place, its name and its icon. Stacks, split views, containers and workspaces stay as they are.</p>
+    <p class="note">A sleeping tab keeps its place, its name and its icon. Stacks, split views, containers and workspaces stay as they are. On a computer with 8 GB of memory or less, Mast starts on 15 minutes and with a limit of 10 tabs awake (5 with 4 GB or less): a loaded page takes about 100 MB.</p>
+  </section>
+
+  <section id="away" role="tabpanel" hidden>
+    <p class="lede">Put a window's tabs away and they become a list here. The tabs close, so their memory is free, and each one opens again from the list, in its container.</p>
+    <div class="box">
+      <div class="set">
+        <div class="t"><b id="aw-count"></b><span>Pinned tabs and Mast's own pages stay open. For one tab, right-click it and pick Put away.</span></div>
+        <button class="pill" id="aw-put" type="button">Put this window's tabs away</button>
+      </div>
+      <div class="set">
+        <div class="t"><b>Keep an offline copy of each page</b><span>The page as it was, readable with no connection, kept on this computer until the tab leaves the list. Not for a tab in a temporary container or a tab that is asleep.</span></div>
+        <button class="sw" id="aw-copies" role="switch" aria-label="Keep an offline copy of each page"></button>
+      </div>
+    </div>
+    <div id="aw-groups"></div>
+    <p class="note" id="aw-none">Nothing is put away.</p>
+    <p class="note">A group opened all at once comes back asleep: each tab loads when you first look at it. Ctrl+Shift+T brings back a tab you put away by mistake. A tab from a container that forgets when its tabs close comes back signed out, as after any close.</p>
   </section>
 </div>
 <script>
@@ -230,6 +294,20 @@ let state = null;      // the last state shown
 let waiting = null;    // a state that came while a name was being typed
 let colorsOpen = '';   // "w:<id>" or "c:<id>": the row whose colours are showing
 let asking = '';       // the container whose delete is being confirmed
+let panelOpen = '';    // the container whose panel is showing
+let askingKeeps = null;  // {id, keeps}: a change of kind being confirmed
+let newKeeps = 'keep';   // the kind of the next new container
+let sites = {};          // container id: the sites it holds cookies for (missing: not asked yet)
+let askingClear = null;  // {id, what}: a clearing being confirmed
+let said = null;         // {id, text}: what was just cleared, for a few seconds
+
+// How long a container keeps its data: [value, the choice, in the row, what it means].
+const KEEPS = [
+  ['keep', 'Keep', 'Kept', 'Sign-ins and site data stay until you delete the container.'],
+  ['tabs', 'Until its tabs close', 'Until its tabs close', 'Held in memory, never written to disk. Forgotten a moment after its last tab closes.'],
+  ['quit', 'Until Mast closes', 'Until Mast closes', 'Held in memory, never written to disk. Gone when Mast closes.'],
+];
+const keepsOf = (v) => KEEPS.find((k) => k[0] === v) || KEEPS[0];
 let drag = null;       // {kind, id}
 
 function el(tag, props, ...kids) {
@@ -254,8 +332,14 @@ window.mastSpaces = (s) => {
   state = s; waiting = null; render();
 };
 
-function showTab(name) {
+function showTab(address) {
+  let [name, sub] = String(address || '').split('/');
   if (!document.getElementById(name)) name = 'workspaces';
+  if (name === 'containers' && sub) {
+    panelOpen = sub; colorsOpen = ''; askingClear = null;
+    send('containerSites', sub);
+    if (state && !typing()) render();
+  }
   for (const b of document.querySelectorAll('.tabs button')) {
     const on = b.dataset.tab === name;
     b.classList.toggle('on', on);
@@ -273,6 +357,7 @@ function meta() {
       tab === 'workspaces' ? (state.workspaces.length === 1 ? '1 workspace' : state.workspaces.length + ' workspaces')
     : tab === 'containers' ? (state.containers.length === 1 ? '1 container' : state.containers.length + ' containers')
     : tab === 'memory' ? state.tabsAsleep + ' of ' + state.tabsTotal + ' asleep'
+    : tab === 'away' ? awayTotal() + (awayTotal() === 1 ? ' tab put away' : ' tabs put away')
     : '';
 }
 
@@ -294,6 +379,137 @@ function edit(kind, item, change) {
   else send('containerEdit', item.id, next.name, next.color);
 }
 
+// A new kind for a container. Between kept and temporary it moves between disk and memory:
+// what it held is erased and its tabs reload, so the row asks first.
+function pickKeeps(item, v) {
+  if (v === item.keeps) return;
+  const wasTemporary = item.keeps !== 'keep';
+  const temporary = v !== 'keep';
+  if (wasTemporary !== temporary && (temporary || item.tabs)) { askingKeeps = {id: item.id, keeps: v}; render(); return; }
+  send('containerKeeps', item.id, v);
+}
+
+// Under a container's row: how long it keeps its data, and its open tabs.
+function panel(item) {
+  const box = el('div', {class: 'panel'});
+  const seg = el('div', {class: 'seg', role: 'radiogroup', 'aria-label': 'How long ' + item.name + ' keeps its data'});
+  for (const [v, label] of KEEPS) {
+    seg.append(el('button', {type: 'button', role: 'radio', class: v === item.keeps ? 'on' : '', 'aria-checked': String(v === item.keeps),
+      'data-v': v, text: label, onclick: () => pickKeeps(item, v)}));
+  }
+  box.append(el('div', {class: 'set'},
+      el('div', {class: 't'}, el('b', {text: 'How long it keeps its data'}), el('span', {text: keepsOf(item.keeps)[3]})), seg));
+  box.append(el('h4', {text: 'Open tabs'}));
+  if (!item.open.length) box.append(el('div', {class: 'none', text: 'None open.'}));
+  for (const tab of item.open) {
+    box.append(el('button', {class: 'tab', type: 'button', title: 'Go to this tab', 'data-tab': tab.tab, onclick: () => send('tabShow', tab.tab)},
+        el('span', {text: tab.title || tab.site || 'New tab'}), el('small', {text: tab.site})));
+  }
+  box.append(holds(item));
+  return box;
+}
+
+// What a container holds: the sites it is signed in to, and clearing a part of it.
+const CLEARS = [
+  ['cookies', 'Sign out everywhere', (n) => ['Sign ', n, ' out of every site? Its open tabs reload.'], 'Sign out', 'Signed out everywhere.'],
+  ['cache', 'Cache', null, '', 'Cache cleared.'],
+  ['data', 'Site data', (n) => ['Erase what sites saved in ', n, ' (local storage, databases, offline data)? Sign-ins stay.'], 'Erase', 'Site data erased.'],
+  ['all', 'Everything', (n) => ['Erase everything ', n, ' holds (sign-ins, cookies, site data, cache)? The container itself stays. This can\u2019t be undone.'], 'Erase everything', 'Everything erased.'],
+];
+function holds(item) {
+  const box = el('div', {});
+  box.append(el('h4', {text: 'Sites it holds cookies for'}));
+  const list = sites[item.id];
+  if (!list) box.append(el('div', {class: 'none', text: 'Looking\u2026'}));
+  else if (!list.length) box.append(el('div', {class: 'none', text: 'None yet, so it is signed in nowhere.'}));
+  else box.append(el('div', {class: 'none', text: 'Its sign-ins are among these. Mast can tell the site, not the account\u2019s name. Click a site to open it here.'}));
+  for (const site of list || []) {
+    box.append(el('div', {class: 'site', 'data-site': site},
+        el('button', {class: 'tab', type: 'button', title: 'Open ' + site + ' in ' + item.name, onclick: () => send('containerOpenSite', item.id, site)},
+            el('span', {text: site})),
+        el('button', {class: 'ghost', type: 'button', title: 'Sign out of ' + site + ' here and erase what it saved', 'aria-label': 'Forget ' + site + ' in ' + item.name,
+            html: CROSS, onclick: () => send('containerClear', item.id, 'all', site)})));
+  }
+  box.append(el('h4', {text: 'Clear'}));
+  if (askingClear && askingClear.id === item.id) {
+    const c = CLEARS.find((x) => x[0] === askingClear.what);
+    const [a, , z] = c[2](item.name);
+    const what = askingClear.what;
+    box.append(el('div', {class: 'ask'}, el('p', {}, a, el('b', {text: item.name}), z),
+        el('button', {class: 'pill', type: 'button', text: c[3], onclick: () => { askingClear = null; send('containerClear', item.id, what, ''); render(); }}),
+        el('button', {class: 'pill', type: 'button', text: 'Cancel', onclick: () => { askingClear = null; render(); }})));
+  } else {
+    const strip = el('div', {class: 'clear'});
+    for (const [what, label, ask] of CLEARS) {
+      strip.append(el('button', {class: 'pill', type: 'button', text: label, 'data-clear': what, onclick: () => {
+        if (ask) { askingClear = {id: item.id, what}; render(); } else send('containerClear', item.id, what, '');
+      }}));
+    }
+    if (said && said.id === item.id) strip.append(el('span', {text: said.text}));
+    box.append(strip);
+  }
+  return box;
+}
+window.mastContainerSites = (id, list) => {
+  sites[id] = list;
+  if (panelOpen === id && !typing()) render();
+};
+window.mastContainerCleared = (id, what, site) => {
+  const c = CLEARS.find((x) => x[0] === what);
+  const mine = said = {id, text: site ? site + ' forgotten.' : (c ? c[4] : '')};
+  if (!typing()) render();
+  setTimeout(() => { if (said === mine) { said = null; if (!typing()) render(); } }, 5000);
+};
+
+// Tabs put away: one box per time they were put away, newest first.
+let askingAway = '';     // the group whose "forget" is being confirmed
+const awayTotal = () => (state.away || []).reduce((n, g) => n + g.tabs.length, 0);
+function siteOf(address) {
+  try { const u = new URL(address); return u.protocol === 'file:' ? 'a file' : u.host; } catch { return ''; }
+}
+function away() {
+  const into = $('#aw-groups');
+  into.replaceChildren();
+  const on = state.awayOn;
+  $('#aw-put').disabled = !on || !state.awayCount;
+  $('#aw-count').textContent = !on ? 'Not in a private window'
+      : state.awayCount ? (state.awayCount === 1 ? '1 tab in this window can be put away' : state.awayCount + ' tabs in this window can be put away')
+      : 'No tab in this window to put away';
+  $('#aw-copies').disabled = !on;
+  $('#aw-copies').classList.toggle('on', !!state.awayCopies);
+  $('#aw-copies').setAttribute('aria-checked', !!state.awayCopies);
+  $('#aw-none').hidden = !on || state.away.length > 0;
+  for (const g of state.away) {
+    const box = el('div', {class: 'box away', 'data-group': g.id});
+    const when = new Date(g.when).toLocaleString([], {day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit'});
+    box.append(el('div', {class: 'box-h'},
+        el('b', {text: g.tabs.length === 1 ? '1 tab' : g.tabs.length + ' tabs'}),
+        el('span', {class: 'n', text: when + (g.workspace ? ' \u00b7 ' + g.workspace : '')}),
+        el('button', {class: 'pill', type: 'button', text: 'Open all', onclick: () => send('awayOpen', g.id, -1, false)}),
+        el('button', {class: 'pill', type: 'button', text: 'Forget', onclick: () => { askingAway = g.id; render(); }})));
+    if (askingAway === g.id) {
+      box.append(el('div', {class: 'ask'},
+          el('p', {text: g.tabs.length === 1 ? 'Take this tab off the list without opening it?' : 'Take these ' + g.tabs.length + ' tabs off the list without opening them?'}),
+          el('button', {class: 'pill', type: 'button', text: 'Forget', onclick: () => { askingAway = ''; send('awayForget', g.id, -1); }}),
+          el('button', {class: 'pill', type: 'button', text: 'Cancel', onclick: () => { askingAway = ''; render(); }})));
+    }
+    for (const t of g.tabs) {
+      const c = t.container && state.containers.find((x) => x.id === t.container);
+      const line = el('div', {class: 'line', 'data-n': String(t.n)});
+      const mark = el('i', {class: 'mark' + (c && c.keeps !== 'keep' ? ' ring' : ''), title: c ? 'Opens in ' + c.name : ''});
+      if (c) mark.style.setProperty('--c', (state.colors[c.color] || state.colors[0]).hex);
+      // A click opens it in front; with Ctrl, or the middle button, behind.
+      const open = (e) => send('awayOpen', g.id, t.n, !(e.ctrlKey || e.metaKey || e.button === 1));
+      line.append(mark, el('button', {class: 'tab', type: 'button', title: t.url, onclick: open, onauxclick: (e) => e.button === 1 && open(e)},
+          el('span', {text: t.title || t.url}), el('small', {text: siteOf(t.url)})));
+      if (t.copy) line.append(el('button', {class: 'copy', type: 'button', text: 'Offline copy', title: 'Read the copy kept when it was put away', onclick: () => send('awayCopy', g.id, t.n)}));
+      line.append(el('button', {class: 'ghost', type: 'button', title: 'Take it off the list', 'aria-label': 'Take ' + (t.title || t.url) + ' off the list', html: CROSS, onclick: () => send('awayForget', g.id, t.n)}));
+      box.append(line);
+    }
+    into.append(box);
+  }
+}
+
 // Rows of one list. `kind`: "w" (workspaces) or "c" (containers).
 function rows(kind, items, into) {
   into.replaceChildren();
@@ -311,6 +527,21 @@ function rows(kind, items, into) {
       into.append(el('div', {class: 'ask'}, p,
           el('button', {class: 'pill', type: 'button', text: 'Delete', onclick: () => { asking = ''; send('containerDelete', item.id); }}),
           el('button', {class: 'pill', type: 'button', text: 'Keep', onclick: () => { asking = ''; render(); }})));
+      return;
+    }
+    if (kind === 'c' && askingKeeps && askingKeeps.id === item.id) {
+      const temporary = askingKeeps.keeps !== 'keep';
+      const reload = item.tabs ? (item.tabs === 1 ? 'its tab reloads' : 'its ' + item.tabs + ' tabs reload') : '';
+      const p = temporary
+          ? el('p', {}, 'Make ', el('b', {text: item.name}), ' temporary? Everything it has stored (sign-ins, cookies, site data) is erased now' +
+              (reload ? ', and ' + reload : '') + '. This can\u2019t be undone.')
+          : el('p', {}, 'Keep what ', el('b', {text: item.name}), ' stores from now on? What it holds now can\u2019t be carried over: ' +
+              reload + ', signed out.');
+      const change = askingKeeps;
+      into.append(el('div', {class: 'ask'}, p,
+          el('button', {class: 'pill', type: 'button', text: temporary ? 'Make temporary' : 'Keep from now on',
+            onclick: () => { askingKeeps = null; send('containerKeeps', change.id, change.keeps); }}),
+          el('button', {class: 'pill', type: 'button', text: 'Cancel', onclick: () => { askingKeeps = null; render(); }})));
       return;
     }
     const row = el('div', {class: 'row', 'data-id': item.id});
@@ -352,7 +583,8 @@ function rows(kind, items, into) {
     });
 
     const key = kind + ':' + item.id;
-    const dot = el('button', {class: 'dot', type: 'button', title: 'Colour', 'aria-label': 'Colour of ' + item.name,
+    // A temporary container is a ring, as on its tabs' menus and beside the address bar.
+    const dot = el('button', {class: kind === 'c' && item.keeps !== 'keep' ? 'dot ring' : 'dot', type: 'button', title: 'Colour', 'aria-label': 'Colour of ' + item.name,
       'aria-expanded': colorsOpen === key, onclick: () => { colorsOpen = colorsOpen === key ? '' : key; render(); }}, el('i'));
     dot.style.setProperty('--c', (state.colors[item.color] || state.colors[0]).hex);
     row.append(grip, dot);
@@ -379,6 +611,15 @@ function rows(kind, items, into) {
       }));
     }
 
+    if (kind === 'c') {
+      row.append(el('button', {class: 'kind', type: 'button', text: keepsOf(item.keeps)[2], title: 'How long it keeps its data, and its open tabs',
+        'aria-expanded': String(panelOpen === item.id),
+        onclick: () => {
+          panelOpen = panelOpen === item.id ? '' : item.id; colorsOpen = ''; askingClear = null;
+          if (panelOpen) send('containerSites', item.id);
+          render();
+        }}));
+    }
     row.append(el('span', {class: 'count', text: kind === 'w' && !item.open ? 'not open' : tabsText(item.tabs)}));
     if (kind === 'w') {
       row.append(item.here
@@ -394,6 +635,7 @@ function rows(kind, items, into) {
       }}));
     into.append(row);
     if (colorsOpen === key) into.append(swatches(kind, item));
+    if (kind === 'c' && panelOpen === item.id) into.append(panel(item));
   });
 }
 
@@ -401,6 +643,11 @@ function render() {
   if (!state) return;
   rows('w', state.workspaces, $('#ws-rows'));
   rows('c', state.containers, $('#ct-rows'));
+  for (const b of document.querySelectorAll('#ct-new-keeps button')) {
+    const on = b.dataset.v === newKeeps;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on);
+  }
   const undo = $('#ws-undo');
   undo.hidden = !state.deleted;
   if (state.deleted) $('span', undo).textContent = '\u201c' + state.deleted + '\u201d was deleted. Its tabs close in half a minute.';
@@ -427,9 +674,22 @@ function render() {
   $('#mem-hint').textContent = state.sleepMinutes
       ? 'Counted from when you last looked at the tab.'
       : 'Tabs stay loaded until you close them or the computer runs short of memory.';
+  for (const b of document.querySelectorAll('#mem-max button')) {
+    const on = Number(b.dataset.v) === state.sleepMaxAwake;
+    b.classList.toggle('on', on);
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', on);
+  }
+  $('#mem-max').classList.toggle('off', !state.sleepMinutes);
+  $('#mem-max-hint').textContent = !state.sleepMinutes
+      ? 'Not used while tabs never sleep.'
+      : state.sleepMaxAwake
+      ? 'With more than ' + state.sleepMaxAwake + ' loaded, the ones you have not looked at for longest sleep at once.'
+      : 'Any number can be awake. Each sleeps when its time is up.';
   $('#mem-restored').classList.toggle('on', state.sleepRestored);
   $('#mem-restored').setAttribute('aria-checked', state.sleepRestored);
   $('#mem-count').textContent = state.tabsAsleep + ' of ' + state.tabsTotal + (state.tabsTotal === 1 ? ' tab is' : ' tabs are') + ' asleep now';
+  away();
   meta();
 }
 
@@ -444,16 +704,21 @@ $('#ct-add').addEventListener('submit', (e) => {
   e.preventDefault();
   const name = $('#ct-new').value.trim();
   if (!name) { $('#ct-new').focus(); return; }
-  send('containerNew', name, state ? state.containers.length % state.colors.length : 0);
+  send('containerNew', name, state ? state.containers.length % state.colors.length : 0, newKeeps);
   $('#ct-new').value = '';
+  newKeeps = 'keep';
 });
+for (const b of document.querySelectorAll('#ct-new-keeps button')) b.addEventListener('click', () => { newKeeps = b.dataset.v; render(); });
 $('#ws-undo button').addEventListener('click', () => send('workspaceUndo'));
 for (const b of document.querySelectorAll('#ws-keys button')) b.addEventListener('click', () => send('workspaceKeys', b.dataset.v));
 $('#st-accordion').addEventListener('click', () => send('stacksAccordion', !state.accordion));
 $('#st-keys').addEventListener('click', () => send('splitKeys', !state.splitKeys));
 for (const b of document.querySelectorAll('#mem-time button')) b.addEventListener('click', () => send('sleepMinutes', Number(b.dataset.v)));
+for (const b of document.querySelectorAll('#mem-max button')) b.addEventListener('click', () => send('sleepMaxAwake', Number(b.dataset.v)));
 $('#mem-restored').addEventListener('click', () => send('sleepRestored', !state.sleepRestored));
 $('#mem-now').addEventListener('click', () => send('sleepOthers'));
+$('#aw-put').addEventListener('click', () => send('awayPut'));
+$('#aw-copies').addEventListener('click', () => send('awayCopies', !state.awayCopies));
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send('spacesGet'));
 // The undo runs out by itself: look again while it is offered.
 setInterval(() => state && state.deleted && document.visibilityState === 'visible' && !typing() && send('spacesGet'), 5000);

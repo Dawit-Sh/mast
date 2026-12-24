@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "components/tabs/public/tab_interface.h"
+#include "mast/browser/containers/mast_containers.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/menus/simple_menu_model.h"
 
@@ -44,12 +45,14 @@ namespace mast {
 // deleted.
 inline constexpr char kSpacesUrl[] = "chrome://mast/spaces";
 
-// A small filled circle in `color`, for menu rows.
-ui::ImageModel ColorDot(SkColor color);
+// A small filled circle in `color`, for menu rows. `ring`: only its outline,
+// the mark of a temporary container.
+ui::ImageModel ColorDot(SkColor color, bool ring = false);
 
 // The line that marks a container tab, in the container's colour: 2px along
-// the foot of the tab. (HorizontalTabStyleViews::PaintTab, after the tab's
-// own background.) `tab_view` is the Tab being painted.
+// the foot of the tab, in dashes if the container is temporary.
+// (HorizontalTabStyleViews::PaintTab, after the tab's own background.)
+// `tab_view` is the Tab being painted.
 void PaintContainerMark(gfx::Canvas* canvas, const views::View* tab_view);
 
 // A new tab in container `id` (empty: a plain tab), showing `url` (empty: the
@@ -64,7 +67,45 @@ content::WebContents* OpenTabInContainer(BrowserWindowInterface* browser,
 // (group and pin kept); the old tab closes. A page can't change container in
 // place: its storage is chosen when the tab is made. History and form entries
 // don't come along, by design: they belong to the old container.
-void ReopenInContainer(tabs::TabInterface* tab, const std::string& id);
+// `even_if_same`: also when the tab is in `id` already (the container moved
+// between disk and memory, SetContainerKeeps).
+void ReopenInContainer(tabs::TabInterface* tab,
+                       const std::string& id,
+                       bool even_if_same = false);
+
+// The open tabs of container `id` in the profile's windows, a parked
+// workspace's included.
+struct ContainerTab {
+  int tab = 0;  // the tab's session id, for ShowTab
+  std::u16string title;
+  std::string site;  // its address's host
+};
+std::vector<ContainerTab> ContainerTabs(Profile* profile, const std::string& id);
+int ContainerTabCount(Profile* profile, const std::string& id);
+// Goes to the tab with session id `tab`: in `from`'s window, in another
+// window, or in a workspace that is parked (which then comes to the front).
+bool ShowTab(BrowserWindowInterface* from, int tab);
+
+// Changes how long container `id` keeps what it stores (mast_containers.h,
+// ContainerKeeps). Between kept and temporary the container moves between
+// disk and memory: its tabs are reopened in place, signed out, and what the
+// old place held is erased. The page asked first.
+void SetContainerKeeps(Profile* profile,
+                       const std::string& id,
+                       ContainerKeeps keeps);
+
+// Loads the open tabs of container `id` again, the ones on `site` (a
+// registrable domain) or all of them if `site` is empty: after its sign-ins
+// were cleared, what a tab shows is from before. A sleeping tab is left
+// asleep; it loads fresh when it wakes.
+void ReloadContainerTabs(Profile* profile,
+                         const std::string& id,
+                         std::string_view site);
+
+// Starts emptying the profile's "until its tabs close" containers: a moment
+// after a tab has closed, the ones with no tab left forget what they stored.
+// Once per profile; again is free.
+void WatchContainers(Profile* profile);
 
 // Closes every tab of container `id` in the profile's windows, then deletes
 // the container and what it stored. There is no undo: the caller asked first.

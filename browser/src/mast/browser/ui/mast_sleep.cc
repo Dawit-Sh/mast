@@ -2,18 +2,29 @@
 
 #include "mast/browser/ui/mast_sleep.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <utility>
+#include <vector>
 
+#include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/system/sys_info.h"
+#include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/resource_coordinator/lifecycle_unit_state.mojom.h"
 #include "chrome/browser/resource_coordinator/tab_lifecycle_unit_external.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/performance_manager/public/user_tuning/prefs.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/navigation_controller.h"
@@ -34,6 +45,21 @@ namespace tuning = performance_manager::user_tuning::prefs;
 // (kNonVisiblePagesUrgentProtectionTime), so a shorter wait would run out
 // with nothing happening.
 constexpr std::array<int, 5> kTimes = {15, 30, 60, 120, 240};
+
+// Under this much memory (a computer sold as "8 GB" reports a little less,
+// one sold as "16 GB" a lot more), tabs sleep after kTimes[0] by default
+// instead of kSleepMinutesDefault, and only so many stay awake at once:
+// 25 everyday sites loaded took 2.7 GB when measured (2026-12-24), about
+// 100 MB a tab, and 0.7 GB with all but one asleep.
+constexpr double kSmallMemoryGiB = 9.0;
+constexpr int kSmallMemoryAwake = 10;
+// A computer sold as "4 GB".
+constexpr double kTinyMemoryGiB = 5.0;
+constexpr int kTinyMemoryAwake = 5;
+
+constexpr int kMostAwake = 500;
+// How often the limit is looked at.
+constexpr base::TimeDelta kLimitCheck = base::Seconds(10);
 
 int Offered(int minutes) {
   int best = kTimes[0];
@@ -59,6 +85,64 @@ void SetMemorySaver(PrefService* local, bool on) {
       tuning::kMemorySaverModeState,
       static_cast<int>(on ? tuning::MemorySaverModeState::kEnabled
                           : tuning::MemorySaverModeState::kDisabled));
+}
+
+// A form the user has started typing in: sleeping the tab would lose it.
+bool HasStartedForm(content::WebContents* contents) {
+  const base::WeakPtr<performance_manager::PageNode> page =
+      performance_manager::PerformanceManager::
+          GetPrimaryPageNodeForWebContents(contents);
+  return page && page->HadFormInteraction();
+}
+
+// Puts the tabs not looked at for the longest to sleep until no more than
+// the limit are awake. Tabs that must stay awake count, so with a limit of 5
+// and 7 pinned tabs, 7 stay awake and every other background tab sleeps.
+void KeepToLimit() {
+  const int limit = MaxAwakeTabs();
+  // "Never" means never: with Memory Saver off no tab sleeps by itself.
+  if (limit <= 0 || SleepMinutes() == 0) {
+    return;
+  }
+  int awake = 0;
+  std::vector<std::pair<base::TimeTicks, content::WebContents*>> idle;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        TabStripModel* tabs = browser->GetTabStripModel();
+        for (int i = 0; tabs && i < tabs->count(); ++i) {
+          content::WebContents* contents = tabs->GetWebContentsAt(i);
+          if (!contents || IsAsleep(contents)) {
+            continue;
+          }
+          ++awake;
+          if (i == tabs->active_index() || tabs->IsTabPinned(i) ||
+              contents->GetVisibility() == content::Visibility::VISIBLE ||
+              HasStartedForm(contents)) {
+            continue;
+          }
+          idle.emplace_back(contents->GetLastActiveTimeTicks(), contents);
+        }
+        return true;
+      });
+  if (awake <= limit) {
+    return;
+  }
+  std::sort(idle.begin(), idle.end(),
+            [](const auto& a, const auto& b) { return a.first < b.first; });
+  for (const auto& [last_looked_at, contents] : idle) {
+    if (awake <= limit) {
+      break;
+    }
+    // Sound, recording and sharing keep a tab awake in SleepTab itself.
+    if (SleepTab(contents)) {
+      --awake;
+    }
+  }
+}
+
+base::RepeatingTimer& LimitTimer() {
+  static base::NoDestructor<base::RepeatingTimer> timer;
+  return *timer;
 }
 
 void Publish(PrefService* local) {
@@ -129,7 +213,18 @@ void StartSleep() {
   if (!local->GetBoolean(kSleepSetUpPref)) {
     local->SetBoolean(kSleepSetUpPref, true);
     SetMemorySaver(local, true);
+    // A computer with little memory starts on the shortest wait. The user
+    // can still pick any other.
+    const double memory =
+        base::SysInfo::AmountOfTotalPhysicalMemory().InGiBF();
+    if (memory < kSmallMemoryGiB) {
+      local->SetInteger(kSleepMinutesPref, kTimes[0]);
+      local->SetInteger(kSleepMaxAwakePref, memory < kTinyMemoryGiB
+                                                ? kTinyMemoryAwake
+                                                : kSmallMemoryAwake);
+    }
   }
+  LimitTimer().Start(FROM_HERE, kLimitCheck, base::BindRepeating(&KeepToLimit));
   Publish(local);
 }
 
@@ -157,6 +252,20 @@ void SetSleepMinutes(int minutes) {
   // (MemorySaverModePolicy::OnMemorySaverModeChanged).
   SetMemorySaver(local, false);
   SetMemorySaver(local, true);
+}
+
+int MaxAwakeTabs() {
+  PrefService* local = LocalState();
+  return local ? std::clamp(local->GetInteger(kSleepMaxAwakePref), 0,
+                            kMostAwake)
+               : 0;
+}
+
+void SetMaxAwakeTabs(int tabs) {
+  if (PrefService* local = LocalState()) {
+    local->SetInteger(kSleepMaxAwakePref, std::clamp(tabs, 0, kMostAwake));
+    KeepToLimit();
+  }
 }
 
 bool RestoredTabsWaitSetting() {

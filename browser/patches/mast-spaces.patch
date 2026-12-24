@@ -501,6 +501,17 @@ diff -ruN a/content/browser/browsing_instance.cc b/content/browser/browsing_inst
      if (base::FeatureList::IsEnabled(features::kPrecomputeSiteInfo)) {
        instance->SetSiteInfoAndOriginalUrl(site_info, url_info.url);
      } else {
+diff -ruN a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
+--- a/content/browser/renderer_host/render_process_host_impl.cc
++++ b/content/browser/renderer_host/render_process_host_impl.cc
+@@ -2024,6 +2024,7 @@
+   // stored on the channels. Note that we also check if the factory is
+   // initialized because in tests the factory may never have been initialized.
+   if (!GetBrowserContext()->IsOffTheRecord() &&
++      !storage_partition_impl_->GetConfig().in_memory() &&  // Mast
+       features::IsShaderDiskCacheEnabled(
+           base::CommandLine::ForCurrentProcess())) {
+     if (auto* cache_factory = GetGpuDiskCacheFactorySingleton()) {
 diff -ruN a/content/browser/web_contents/web_contents_impl.cc b/content/browser/web_contents/web_contents_impl.cc
 --- a/content/browser/web_contents/web_contents_impl.cc
 +++ b/content/browser/web_contents/web_contents_impl.cc

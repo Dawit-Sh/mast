@@ -65,6 +65,12 @@ inline constexpr char kWorkspaceKeysPref[] = "mast.workspaces_keys";
 inline constexpr char kStacksAccordionPref[] = "mast.stacks.accordion";
 inline constexpr char kSplitKeysPref[] = "mast.split.keys";
 
+// Tabs put away (mast/browser/ui/mast_put_away.h): the list, and whether an
+// offline copy of each page is kept with it. Two names side by side: a pref
+// named under another pref's name is never stored.
+inline constexpr char kPutAwayPref[] = "mast.put_away";
+inline constexpr char kPutAwayCopiesPref[] = "mast.put_away_copies";
+
 // Profile prefs: Mast's own, and Mast's defaults for some of Chromium's. Called
 // last in RegisterProfilePrefs(), so every upstream pref is already registered.
 // (Blocks live in Local State instead; see MastBlocks.)
@@ -83,6 +89,8 @@ inline constexpr char kUpdateCheckedPref[] = "mast.update_checked";
 inline constexpr char kSleepMinutesPref[] = "mast.sleep.minutes";
 inline constexpr char kSleepRestoredPref[] = "mast.sleep.restored_wait";
 inline constexpr char kSleepSetUpPref[] = "mast.sleep.set_up";
+// The most tabs left awake at once, 0 for no limit (mast_sleep.h).
+inline constexpr char kSleepMaxAwakePref[] = "mast.sleep.max_awake";
 inline constexpr int kSleepMinutesDefault = 30;
 
 // Mast's Local State prefs: blocks (MastBlocks, shared by every profile), the

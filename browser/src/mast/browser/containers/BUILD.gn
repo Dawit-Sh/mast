@@ -16,8 +16,10 @@ source_set("containers") {
     "//components/user_prefs",
     "//content/public/browser",
     "//content/public/common",
+    "//net",
     "//services/network/public/mojom",
     "//skia",
+    "//third_party/blink/public/common",
     "//url",
   ]
 }
