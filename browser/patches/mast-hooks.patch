@@ -28,11 +28,12 @@ diff -ruN a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
 diff -ruN a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 --- a/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
 +++ b/chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc
-@@ -66,6 +66,8 @@
+@@ -66,6 +66,9 @@
    if (base::IsStringASCII(scheme) &&
        (ProfileIOData::IsHandledProtocol(scheme) ||
         base::EqualsCaseInsensitiveASCII(scheme, content::kViewSourceScheme) ||
-+       // Mast: mast:// is chrome:// (mast/browser/mast_scheme.h).
++       // Mast: deck:// is chrome:// (mast/browser/mast_scheme.h).
++       base::EqualsCaseInsensitiveASCII(scheme, "deck") ||
 +       base::EqualsCaseInsensitiveASCII(scheme, "mast") ||
         base::EqualsCaseInsensitiveASCII(scheme, url::kJavaScriptScheme) ||
         base::EqualsCaseInsensitiveASCII(scheme, url::kDataScheme))) {
@@ -594,15 +595,16 @@ diff -ruN a/chrome/browser/ui/webui/chrome_web_ui_configs.cc b/chrome/browser/ui
  #include "extensions/buildflags/buildflags.h"
  #include "printing/buildflags/buildflags.h"
  #include "ui/webui/buildflags.h"
-@@ -270,6 +271,7 @@
+@@ -270,6 +271,8 @@
  #endif  // BUILDFLAG(IS_CHROMEOS)
  
    auto& map = content::WebUIConfigMap::GetInstance();
 +  map.AddWebUIConfig(std::make_unique<mast::MastUIConfig>(mast::kMastHost));
++  map.AddWebUIConfig(std::make_unique<mast::MastUIConfig>(mast::kOldPagesHost));
    map.AddWebUIConfig(std::make_unique<AccessibilityUIConfig>());
    map.AddWebUIConfig(std::make_unique<AutofillInternalsUIConfig>());
    map.AddWebUIConfig(std::make_unique<BluetoothInternalsUIConfig>());
-@@ -337,8 +339,10 @@
+@@ -337,8 +340,10 @@
    map.AddWebUIConfig(std::make_unique<WebRtcLogsUIConfig>());
    map.AddWebUIConfig(std::make_unique<RegionalCapabilitiesInternalsUIConfig>());
  #if BUILDFLAG(ENABLE_WEBUI_NTP)
@@ -680,11 +682,12 @@ diff -ruN a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/
 diff -ruN a/chrome/common/chrome_content_client.cc b/chrome/common/chrome_content_client.cc
 --- a/chrome/common/chrome_content_client.cc
 +++ b/chrome/common/chrome_content_client.cc
-@@ -205,6 +205,7 @@
+@@ -205,6 +205,8 @@
  void ChromeContentClient::AddAdditionalSchemes(Schemes* schemes) {
    for (auto* standard_scheme : kChromeStandardURLSchemes)
      schemes->standard_schemes.push_back(standard_scheme);
-+  schemes->standard_schemes.push_back("mast");  // Mast: mast:// opens chrome:// pages.
++  schemes->standard_schemes.push_back("deck");  // Mast: deck:// opens chrome:// pages.
++  schemes->standard_schemes.push_back("mast");  // Mast: its name before.
  
  #if BUILDFLAG(IS_ANDROID)
    schemes->referrer_schemes.push_back(content::kAndroidAppScheme);
@@ -702,12 +705,13 @@ diff -ruN a/components/component_updater/component_updater_service.h b/component
 diff -ruN a/components/infobars/core/infobar_delegate.h b/components/infobars/core/infobar_delegate.h
 --- a/components/infobars/core/infobar_delegate.h
 +++ b/components/infobars/core/infobar_delegate.h
-@@ -218,6 +218,8 @@
+@@ -218,6 +218,9 @@
      FORMS_AI_PRIVATE_INFERENCE_INFOBAR_DELEGATE_IOS = 138,
      PASSWORD_SAVED_INFOBAR_DELEGATE_IOS = 139,
      CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS = 140,
 +    MAST_WIDEVINE_INFOBAR_DELEGATE = 141,  // Mast: mast_widevine.cc
 +    MAST_UPDATE_INFOBAR_DELEGATE = 142,  // Mast: mast_update_check.cc
++    MAST_CRASH_INFOBAR_DELEGATE = 143,  // Mast: mast_health.cc
    };
    // LINT.ThenChange(//tools/metrics/histograms/metadata/browser/enums.xml:InfoBarIdentifier)
  
@@ -719,10 +723,10 @@ diff -ruN a/components/omnibox/browser/location_bar_model_impl.cc b/components/o
    // visible URL" where editing affects and reloads the "real underlying URL",
    // but this seems very tricky for little gain.
 -  return gfx::TruncateString(formatted_text, max_url_display_chars_,
-+  // Mast: its own pages read mast://, not chrome://.
++  // Mast: its own pages read deck://, not chrome://.
 +  std::u16string shown = formatted_text;
 +  if (url.SchemeIs("chrome") && shown.starts_with(u"chrome://")) {
-+    shown.replace(0, 6, u"mast");
++    shown.replace(0, 6, u"deck");
 +  }
 +  return gfx::TruncateString(shown, max_url_display_chars_,
                               gfx::CHARACTER_BREAK);

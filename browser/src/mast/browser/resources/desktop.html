@@ -42,6 +42,9 @@ body { background: var(--surface); }
 .customize { position: fixed; right: 48px; bottom: 24px; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px;
   border: 0; border-radius: var(--r); background: var(--field); color: var(--text-2); font-size: 12px; font-weight: 500; }
 .customize:hover { background: var(--pressed); color: var(--text); }
+/* The command palette's button sits above it. */
+.customize.find { bottom: 64px; }
+.customize.find kbd { margin-left: 4px; font: inherit; font-weight: 400; opacity: .6; }
 /* Blocking lives in a dock at the bottom centre (design C20), flat on the
    desktop; its toast (Undo) appears just above it. Once everything is blocked
    the dock is only a status line with a countdown. */
@@ -243,6 +246,7 @@ dialog.cz { width: 400px; padding: 18px 20px 20px; }
   <button class="bl-close" id="blClose" aria-label="Close"><svg width="12" height="12" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.4"><path d="M2 2l6 6M8 2l-6 6"/></svg></button>
   <div id="blRoot"></div>
 </dialog>
+<button class="customize find" id="find" title="Search tabs, workspaces and commands (Ctrl+E)"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6 14 14"/></svg>Search<kbd>Ctrl+E</kbd></button>
 <button class="customize" id="customize"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 4.5h6M12 4.5h1.5M2.5 11.5h1.5M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.75"/><circle cx="5.75" cy="11.5" r="1.75"/></svg>Customize</button>
 <dialog id="czDialog" class="cz" aria-label="Customize">
   <header><h3>Customize</h3><button class="x" id="czClose" aria-label="Close"><svg width="12" height="12" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.4"><path d="M2 2l6 6M8 2l-6 6"/></svg></button></header>
@@ -594,6 +598,7 @@ document.addEventListener('click', (e) => {
     return document.getElementById('blocklistDialog').showModal();
   }
   if (t.id === 'blClose') return document.getElementById('blocklistDialog').close();
+  if (t.id === 'find') { t.blur(); return chrome.send('paletteShow', []); }
   if (t.id === 'customize') { document.getElementById('czDialog').showModal(); return renderCustomize(); }
   if (t.id === 'czClose') return document.getElementById('czDialog').close();
   if (t.dataset.preset) return chrome.send('setWallpaperPreset', [t.dataset.preset]);

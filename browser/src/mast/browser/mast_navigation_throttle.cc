@@ -6,9 +6,11 @@
 #include <optional>
 
 #include "base/functional/bind.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
 #include "mast/browser/mast_blocklist.h"
+#include "mast/browser/mast_connection.h"
 #include "mast/browser/mast_feeds.h"
 #include "mast/browser/mast_page_backdrop.h"
 #include "mast/browser/mast_pages.h"
@@ -44,6 +46,29 @@ MastNavigationThrottle::WillStartRequest() {
 content::NavigationThrottle::ThrottleCheckResult
 MastNavigationThrottle::WillRedirectRequest() {
   return Check();
+}
+
+content::NavigationThrottle::ThrottleCheckResult
+MastNavigationThrottle::WillFailRequest() {
+  content::NavigationHandle* handle = navigation_handle();
+  if (handle->IsInPrimaryMainFrame() &&
+      handle->GetURL().SchemeIsHTTPOrHTTPS()) {
+    MastConnection::Get().PageFailed(handle->GetNetErrorCode());
+  }
+  return PROCEED;
+}
+
+content::NavigationThrottle::ThrottleCheckResult
+MastNavigationThrottle::WillProcessResponse() {
+  content::NavigationHandle* handle = navigation_handle();
+  if (handle->IsInPrimaryMainFrame() &&
+      handle->GetURL().SchemeIsHTTPOrHTTPS() && !handle->WasResponseCached()) {
+    content::WebContents* contents = handle->GetWebContents();
+    MastConnection::Get().PageAnswered(
+        handle->GetURL(),
+        !contents || contents->GetBrowserContext()->IsOffTheRecord());
+  }
+  return PROCEED;
 }
 
 const char* MastNavigationThrottle::GetNameForLogging() {

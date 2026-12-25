@@ -71,6 +71,11 @@ inline constexpr char kSplitKeysPref[] = "mast.split.keys";
 inline constexpr char kPutAwayPref[] = "mast.put_away";
 inline constexpr char kPutAwayCopiesPref[] = "mast.put_away_copies";
 
+// The reading list (mast/browser/ui/mast_reading.h): which entry has which
+// copy of its page, and whether copies are taken. Side by side, as above.
+inline constexpr char kReadingCopiesPref[] = "mast.reading_copies";
+inline constexpr char kReadingKeepCopiesPref[] = "mast.reading_keep_copies";
+
 // Profile prefs: Mast's own, and Mast's defaults for some of Chromium's. Called
 // last in RegisterProfilePrefs(), so every upstream pref is already registered.
 // (Blocks live in Local State instead; see MastBlocks.)
@@ -92,6 +97,34 @@ inline constexpr char kSleepSetUpPref[] = "mast.sleep.set_up";
 // The most tabs left awake at once, 0 for no limit (mast_sleep.h).
 inline constexpr char kSleepMaxAwakePref[] = "mast.sleep.max_awake";
 inline constexpr int kSleepMinutesDefault = 30;
+
+// Downloads (mast/browser/ui/mast_downloads.h), in Local State: how many
+// connections one download may use, how many downloads run at once (0: no
+// limit), the speed limit for all of them together in KB a second (0: none),
+// whether a running download keeps its part file when the browser closes, and
+// whether a download that stopped goes on by itself.
+inline constexpr char kDownloadConnectionsPref[] = "mast.downloads.connections";
+inline constexpr char kDownloadMaxActivePref[] = "mast.downloads.max_active";
+inline constexpr char kDownloadSpeedLimitPref[] = "mast.downloads.speed_limit_kb";
+inline constexpr char kDownloadKeepAtExitPref[] = "mast.downloads.keep_at_exit";
+inline constexpr char kDownloadAutoResumePref[] = "mast.downloads.auto_resume";
+inline constexpr int kDownloadConnectionsDefault = 4;
+inline constexpr int kDownloadMaxActiveDefault = 3;
+// In the profile: the downloads waiting for a place in the queue, by their
+// ids. (Paused like the user's own, so the list is what tells them apart.)
+inline constexpr char kDownloadsHeldPref[] = "mast.downloads_held";
+
+// Health (mast/browser/ui/mast_health.h), in Local State: what ended badly
+// (the newest first), how many starts in a row followed a crash, and the last
+// minute the browser was known to be running with the memory free then.
+inline constexpr char kHealthEventsPref[] = "mast.health.events";
+inline constexpr char kHealthUnsteadyStartsPref[] =
+    "mast.health.crashes_in_a_row";
+inline constexpr char kHealthAlivePref[] = "mast.health.alive";
+inline constexpr char kHealthAliveFreeMbPref[] = "mast.health.alive_free_mb";
+// Whether the window shows a ring when the connection goes and comes back
+// (mast/browser/ui/mast_connection.h).
+inline constexpr char kConnectionRingPref[] = "mast.connection_ring";
 
 // Mast's Local State prefs: blocks (MastBlocks, shared by every profile), the
 // Widevine answer (mast/common/mast_widevine_state.h), the update check and

@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Downloads</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://mast/downloads. A download is two lines and a thin bar: its name
+   and what you can do with it, where it stands in words, and its parts as
+   they fill (one stretch for each connection). */
+.lb .dl { position: relative; padding: 8px 6px 9px 12px; border-radius: 6px; }
+.lb .dl + .dl, .lb .dl + .more, .lb .more + .dl { margin-top: 1px; }
+.lb .dl:hover, .lb .dl:focus-within { background: var(--pressed); }
+.lb .dl .top { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.lb .dl .kind { flex: none; width: 34px; color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; overflow: hidden; white-space: nowrap; }
+.lb .dl .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.lb .dl.off .name { color: var(--text-2); font-weight: 500; }
+.lb .dl .sub { margin: 0 0 0 40px; color: var(--text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .dl .sub b { color: var(--text-2); font-weight: 500; }
+.lb .dl .parts { position: relative; height: 4px; margin: 7px 6px 0 40px; border-radius: 2px; background: var(--surface); overflow: hidden; }
+.lb .dl .parts i { position: absolute; top: 0; bottom: 0; min-width: 1px; background: var(--text-2); }
+.lb .dl.live .parts i { background: var(--text); }
+.lb .more { margin: 0 6px 8px 52px; padding: 6px 0 2px; border-top: 1px solid var(--line); }
+.lb .more .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 34px; }
+.lb .more .k { flex: none; width: 76px; color: var(--text-3); font-size: 12px; }
+.lb .more .v { flex: 1 1 160px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); font-size: 12px; }
+.lb .more .v.hash { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11px; white-space: normal; overflow-wrap: anywhere; user-select: all; }
+.lb .more .field { flex: 1 1 200px; }
+.lb .err { color: var(--text-2); }
+.lb .chips { display: flex; flex-wrap: wrap; gap: 4px 2px; }
+.lb .chips button { height: 26px; padding: 0 9px; border: 0; border-radius: 13px; background: none; color: var(--text-3); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.lb .chips button:hover { color: var(--text-2); }
+.lb .chips button.on { background: var(--field); color: var(--text); }
+</style>
+</head>
+<body>
+<div class="lb">
+  <header>
+    <nav class="tabs" aria-label="Library"><a href="bookmarks">Bookmarks</a><a href="history">History</a><a href="reading">Reading list</a><a href="notes">Notes</a><a href="feeds">Feeds</a><a class="on" href="downloads">Downloads</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <form class="add" id="new-form">
+    <input id="new" placeholder="Paste a link to download it" autocomplete="off" spellcheck="false" aria-label="A link to download">
+    <button class="pill" type="submit">Download</button>
+  </form>
+  <p class="note err" id="new-err" hidden></p>
+
+  <div class="bar">
+    <div class="chips" id="show" role="radiogroup" aria-label="Which downloads to show"></div>
+    <input class="find" id="find" placeholder="Search downloads" autocomplete="off" spellcheck="false" aria-label="Search downloads">
+  </div>
+
+  <div class="box">
+    <div class="box-h"><b id="list-title">Downloads</b><span class="n" id="list-n"></span>
+      <button class="pill" id="clear" type="button" title="Takes finished and cancelled downloads off this list. The files stay.">Clear finished</button></div>
+    <div id="list"></div>
+  </div>
+
+  <div class="box">
+    <div class="box-h"><b>How {{NAME}} downloads</b></div>
+    <div class="set">
+      <div class="t"><b>Connections for one download</b><span>A large file comes down in this many parts at once, if its server allows it. For downloads that start from now on.</span></div>
+      <div class="seg" id="set-connections" role="radiogroup" aria-label="Connections for one download">
+        <button data-v="1">1</button><button data-v="2">2</button><button data-v="4">4</button><button data-v="6">6</button><button data-v="8">8</button>
+      </div>
+    </div>
+    <div class="set">
+      <div class="t"><b>Downloads at once</b><span>The rest wait their turn and start by themselves.</span></div>
+      <div class="seg" id="set-atOnce" role="radiogroup" aria-label="Downloads at once">
+        <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="0">No limit</button>
+      </div>
+    </div>
+    <div class="set">
+      <div class="t"><b>Speed limit</b><span>For all downloads together, so the line stays usable for everything else.</span></div>
+      <div class="seg" id="set-limit" role="radiogroup" aria-label="Speed limit">
+        <button data-v="0">No limit</button><button data-v="256">256 KB/s</button><button data-v="512">512 KB/s</button><button data-v="1024">1 MB/s</button><button data-v="2048">2 MB/s</button><button data-v="5120">5 MB/s</button>
+      </div>
+    </div>
+    <div class="set">
+      <div class="t"><b>Go on by itself after a stop</b><span>When the connection drops or the server stops answering, a download picks up where it was: after a few seconds, then at longer waits, and as soon as the network is back.</span></div>
+      <button class="sw" id="set-resume" role="switch" aria-label="Go on by itself after a stop"></button>
+    </div>
+    <div class="set">
+      <div class="t"><b>Keep downloads when {{NAME}} closes</b><span>A download that is running when {{NAME}} closes goes on from where it was the next time {{NAME}} opens. Off, it is cancelled and what it had is thrown away, as in other browsers.</span></div>
+      <button class="sw" id="set-keep" role="switch" aria-label="Keep downloads when {{NAME}} closes"></button>
+    </div>
+    <div class="set">
+      <div class="t"><b>Folder</b><span id="folder"></span></div>
+      <button class="pill" id="folder-open" type="button">Open</button>
+      <a class="pill" href="chrome://settings/downloads">Change</a>
+    </div>
+  </div>
+  <p class="note">A file comes down in parts, and picks up where it stopped, only if its server allows it. If not, it comes down in one stream and starts again from the beginning after a stop. A private window's downloads are cancelled when the window closes.</p>
+</div>
+
+<script>
+'use strict';
+const $ = (q) => document.querySelector(q);
+const send = (name, ...args) => chrome.send(name, args);
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k === 'html') node.innerHTML = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...kids.filter((x) => x != null));
+  return node;
+}
+const svg = (d) => '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const ICON = {
+  pause: svg('<path d="M4.5 3v8M9.5 3v8"/>'),
+  go: svg('<path d="M4.5 2.8v8.4L11 7z"/>'),
+  stop: svg('<path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/>'),
+  folder: svg('<path d="M1.8 4.2v6.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1V5.6a1 1 0 0 0-1-1H7L5.7 3.2H2.8a1 1 0 0 0-1 1z"/>'),
+  more: svg('<circle cx="3" cy="7" r=".6"/><circle cx="7" cy="7" r=".6"/><circle cx="11" cy="7" r=".6"/>'),
+  again: svg('<path d="M11.5 7a4.5 4.5 0 1 1-1.4-3.3M11.6 2v2.6H9"/>'),
+};
+
+// What a download is, by the end of its name.
+const KINDS = [
+  ['video', 'Video', 'mp4 mkv webm avi mov m4v ts flv wmv mpg mpeg 3gp'],
+  ['music', 'Music', 'mp3 flac wav aac m4a ogg opus wma aiff mid'],
+  ['picture', 'Pictures', 'jpg jpeg png gif webp bmp svg tif tiff heic avif psd ico raw'],
+  ['doc', 'Documents', 'pdf doc docx xls xlsx ppt pptx odt ods odp txt md epub mobi azw3 csv rtf json xml srt'],
+  ['zip', 'Compressed', 'zip rar 7z gz tar tgz bz2 xz zst iso cab'],
+  ['app', 'Programs', 'exe msi msix apk deb rpm dmg bat cmd sh appimage jar'],
+];
+const KIND_OF = new Map();
+for (const [id, , ends] of KINDS) for (const end of ends.split(' ')) KIND_OF.set(end, id);
+const kindOf = (item) => {
+  const dot = item.name.lastIndexOf('.');
+  return (dot > 0 && KIND_OF.get(item.name.slice(dot + 1).toLowerCase())) || 'other';
+};
+const endOf = (item) => {
+  const dot = item.name.lastIndexOf('.');
+  return dot > 0 && item.name.length - dot <= 6 ? item.name.slice(dot + 1) : '';
+};
+
+// Why a download stopped, in plain words.
+const WHY = {
+  NETWORK_FAILED: 'the connection dropped', NETWORK_DISCONNECTED: 'the connection dropped', NETWORK_TIMEOUT: 'the connection went quiet',
+  NETWORK_SERVER_DOWN: "the server didn't answer", SERVER_UNREACHABLE: "the server didn't answer", SERVER_FAILED: 'the server had a problem',
+  SERVER_NO_RANGE: "the server can't pick up where it stopped", SERVER_BAD_CONTENT: "the file isn't there any more",
+  SERVER_UNAUTHORIZED: 'the site wants you to sign in', SERVER_FORBIDDEN: 'the link has run out, or the site wants you to sign in',
+  SERVER_CERT_PROBLEM: "the site's certificate has a problem", SERVER_CONTENT_LENGTH_MISMATCH: 'the server sent a different size',
+  SERVER_CROSS_ORIGIN_REDIRECT: 'the link led somewhere else',
+  FILE_NO_SPACE: 'the disk is full', FILE_ACCESS_DENIED: "{{NAME}} isn't allowed to write to that folder", FILE_NAME_TOO_LONG: 'the name is too long for the disk',
+  FILE_TOO_LARGE: 'the file is too large for the disk', FILE_VIRUS_INFECTED: 'the virus scanner stopped it', FILE_BLOCKED: 'the computer blocked it',
+  FILE_SECURITY_CHECK_FAILED: 'the virus scanner could not check it', FILE_TRANSIENT_ERROR: "the file couldn't be written", FILE_FAILED: "the file couldn't be written",
+  FILE_TOO_SHORT: 'the part file was changed', FILE_HASH_MISMATCH: 'the part file was changed', FILE_SAME_AS_SOURCE: 'it would overwrite itself',
+  CRASH: '{{NAME}} closed', USER_SHUTDOWN: '{{NAME}} closed',
+};
+const why = (item) => WHY[item.why] || 'something went wrong';
+
+function size(bytes) {
+  if (!(bytes > 0)) return '0 KB';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let n = bytes / 1024, u = 0;
+  while (n >= 1024 && u < units.length - 1) { n /= 1024; u += 1; }
+  return (n >= 100 || u === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + units[u];
+}
+function left(seconds) {
+  if (seconds < 0) return '';
+  if (seconds < 60) return Math.max(1, Math.round(seconds)) + ' s left';
+  if (seconds < 3600) return Math.round(seconds / 60) + ' min left';
+  const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
+  return h + ' h' + (m ? ' ' + m + ' min' : '') + ' left';
+}
+function when(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), now = new Date();
+  const time = d.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit'});
+  if (d.toDateString() === now.toDateString()) return time;
+  const day = d.toLocaleDateString('en-US', d.getFullYear() === now.getFullYear() ? {month: 'short', day: 'numeric'} : {month: 'short', day: 'numeric', year: 'numeric'});
+  return day + ', ' + time;
+}
+const host = (url) => { try { return new URL(url).host.replace(/^www\./, ''); } catch (e) { return ''; } };
+const progress = (item) => item.total > 0 ? size(item.received) + ' of ' + size(item.total) : size(item.received);
+const live = (item) => item.state === 'running' || item.state === 'retrying' || item.state === 'queued' || item.state === 'paused' || item.state === 'asks' || (item.state === 'stopped' && item.canResume);
+
+let settings = null;
+let ready = false;
+const items = new Map();   // id -> item
+const rows = new Map();    // id -> its row
+let show = 'all';
+let query = '';
+let open = '';             // the id whose details are shown
+let asking = '';           // "keep:<id>": the row is asking first
+const hashes = new Map();  // id -> the file's SHA-256, '...' while it is worked out, '' if unreadable
+const expect = new Map();  // id -> what the user pasted to compare
+
+// The words under the name.
+function sub(item) {
+  const bits = [];
+  switch (item.state) {
+    case 'running': {
+      bits.push(progress(item));
+      if (item.speed > 0) bits.push(size(item.speed) + '/s');
+      const l = left(item.left); if (l) bits.push(l);
+      if (item.parts.length > 1) bits.push(item.parts.length + ' parts');
+      break;
+    }
+    case 'paused': bits.push('Paused', progress(item)); break;
+    case 'queued': bits.push('Waiting its turn', progress(item)); break;
+    case 'retrying': {
+      const secs = Math.ceil((item.until - performance.now()) / 1000);
+      const cause = why(item);
+      bits.push(cause[0].toUpperCase() + cause.slice(1) + '. ' + (item.offline ? 'Goes on when the network is back' : secs > 0 ? 'Trying again in ' + (secs < 90 ? secs + ' s' : Math.round(secs / 60) + ' min') : 'Trying again'), progress(item));
+      break;
+    }
+    case 'stopped': bits.push('Stopped: ' + why(item), progress(item)); break;
+    case 'asks': bits.push(item.ask === 'insecure'
+        ? 'This file came over a connection that is not encrypted, so it could have been changed on the way. Keep it only if you trust the site'
+        : 'This kind of file can harm a computer. Keep it only if you trust where it came from'); break;
+    case 'cancelled': bits.push('Cancelled', host(item.url)); break;
+    case 'done':
+      if (item.gone) bits.push('Finished', 'the file was moved or deleted');
+      else bits.push(size(item.total || item.received), host(item.url), when(item.ended || item.started));
+      break;
+  }
+  return bits.filter(Boolean).join(' \u00b7 ');
+}
+
+// The bar: one stretch for each part that has bytes.
+function paintParts(bar, item) {
+  bar.replaceChildren();
+  const total = item.total > 0 ? item.total : 0;
+  if (item.state === 'done' || item.state === 'cancelled') { bar.hidden = true; return; }
+  bar.hidden = false;
+  if (!total) return;
+  const parts = item.parts.length ? item.parts : [[0, item.received]];
+  for (const [offset, bytes] of parts) {
+    if (!(bytes > 0)) continue;
+    const i = document.createElement('i');
+    i.style.left = (100 * offset / total) + '%';
+    i.style.width = (100 * bytes / total) + '%';
+    bar.append(i);
+  }
+}
+
+function actions(item) {
+  const out = [];
+  const act = (icon, title, fn) => el('button', {class: 'ghost', type: 'button', title, 'aria-label': title + ' ' + item.name, html: ICON[icon], onclick: fn});
+  const pill = (text, fn) => el('button', {class: 'pill', type: 'button', text, onclick: fn});
+  switch (item.state) {
+    case 'running': out.push(act('pause', 'Pause', () => send('downloadPause', item.id)), act('stop', 'Cancel', () => send('downloadCancel', item.id))); break;
+    case 'paused': out.push(act('go', 'Go on', () => send('downloadResume', item.id)), act('stop', 'Cancel', () => send('downloadCancel', item.id))); break;
+    case 'queued': out.push(act('go', 'Start now', () => send('downloadResume', item.id)), act('stop', 'Cancel', () => send('downloadCancel', item.id))); break;
+    case 'retrying': out.push(act('go', 'Try now', () => send('downloadResume', item.id)), act('pause', 'Pause', () => send('downloadPause', item.id)), act('stop', 'Cancel', () => send('downloadCancel', item.id))); break;
+    case 'stopped':
+      out.push(item.canResume ? pill('Go on', () => send('downloadResume', item.id)) : pill('Start again', () => send('downloadAgain', item.id)));
+      out.push(act('stop', 'Cancel', () => send('downloadCancel', item.id)));
+      break;
+    case 'asks': out.push(pill('Keep', () => { asking = 'keep:' + item.id; paint(item, true); }), pill('Discard', () => send('downloadRemove', item.id))); break;
+    case 'cancelled': out.push(pill('Start again', () => send('downloadAgain', item.id))); break;
+    case 'done':
+      if (item.gone) out.push(pill('Start again', () => send('downloadAgain', item.id)));
+      else out.push(pill('Open', () => send('downloadOpen', item.id)), act('folder', 'Show in its folder', () => send('downloadShow', item.id)));
+      break;
+  }
+  out.push(el('button', {class: 'ghost', type: 'button', title: 'More', 'aria-label': 'More about ' + item.name, 'aria-expanded': String(open === item.id), html: ICON.more,
+    onclick: () => { open = open === item.id ? '' : item.id; list(); }}));
+  return out;
+}
+
+// What decides a row's buttons: they are rebuilt only when this changes, so
+// a click is never lost to a progress report.
+const shape = (item) => [item.state, item.ask, item.canResume, item.gone, asking === 'keep:' + item.id, open === item.id].join('|');
+
+function paint(item, force) {
+  const row = rows.get(item.id);
+  if (!row) return;
+  row.className = 'dl' + (live(item) ? ' live' : ' off');
+  const name = row.querySelector('.name');
+  if (name.textContent !== item.name) { name.textContent = item.name; name.title = item.name; }
+  row.querySelector('.kind').textContent = endOf(item);
+  row.querySelector('.sub').textContent = sub(item);
+  paintParts(row.querySelector('.parts'), item);
+  const now = shape(item);
+  if (force || row.dataset.shape !== now) {
+    row.dataset.shape = now;
+    const top = row.querySelector('.top');
+    while (top.children.length > 2) top.lastChild.remove();
+    top.append(...actions(item));
+    const old = row.querySelector('.ask');
+    if (old) old.remove();
+    if (asking === 'keep:' + item.id) {
+      row.append(el('div', {class: 'ask'},
+        el('p', {html: item.ask === 'insecure' ? 'Keep <b></b>? It came over a connection that is not encrypted.' : 'Keep <b></b>? Files of this kind can harm a computer.'}),
+        el('button', {class: 'pill', type: 'button', text: 'Keep it', onclick: () => { asking = ''; send('downloadKeep', item.id); }}),
+        el('button', {class: 'pill', type: 'button', text: 'No', onclick: () => { asking = ''; paint(item, true); }})));
+      row.querySelector('.ask b').textContent = item.name;
+    }
+  }
+}
+
+function details(item) {
+  const box = el('div', {class: 'more', 'data-for': item.id});
+  const line = (k, ...kids) => el('div', {class: 'line'}, el('span', {class: 'k', text: k}), ...kids);
+  const link = el('span', {class: 'v', text: item.url, title: item.url});
+  box.append(line('Link', link, el('button', {class: 'pill', type: 'button', text: 'Copy', onclick: (e) => {
+    navigator.clipboard.writeText(item.url).then(() => { e.target.textContent = 'Copied'; setTimeout(() => { e.target.textContent = 'Copy'; }, 1500); });
+  }})));
+  if (item.page) {
+    box.append(line('Came from', el('span', {class: 'v', text: item.page, title: item.page}),
+      el('button', {class: 'pill', type: 'button', text: 'Open the page', onclick: () => window.open(item.page, '_blank', 'noopener')})));
+  }
+  if (item.path) box.append(line('Saved as', el('span', {class: 'v', text: item.path, title: item.path})));
+  box.append(line('Started', el('span', {class: 'v', text: when(item.started)})));
+  if (item.state === 'done' && !item.gone) {
+    const hash = hashes.get(item.id);
+    if (hash === undefined) {
+      box.append(line('Check', el('span', {class: 'v', text: "Works out the file's SHA-256, to compare with the one its site gives."}),
+        el('button', {class: 'pill', type: 'button', text: 'Check the file', onclick: () => { hashes.set(item.id, '...'); send('downloadHash', item.id); list(); }})));
+    } else if (hash === '...') {
+      box.append(line('Check', el('span', {class: 'v', text: 'Reading the file\u2026'})));
+    } else if (!hash) {
+      box.append(line('Check', el('span', {class: 'v', text: "The file couldn't be read."})));
+    } else {
+      box.append(line('SHA-256', el('span', {class: 'v hash', text: hash})));
+      const given = (expect.get(item.id) || '').trim().toLowerCase().replace(/^sha-?256[:=\s]*/, '');
+      const verdict = el('span', {class: 'v', text: !given ? '' : given === hash ? 'Same: the file is the one its site describes.' : 'Different: this is not the file its site describes.'});
+      const input = el('input', {class: 'field', placeholder: 'Paste the SHA-256 its site gives', value: expect.get(item.id) || '', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'The SHA-256 to compare with'});
+      input.addEventListener('input', () => {
+        expect.set(item.id, input.value);
+        const g = input.value.trim().toLowerCase().replace(/^sha-?256[:=\s]*/, '');
+        verdict.textContent = !g ? '' : g === hash ? 'Same: the file is the one its site describes.' : 'Different: this is not the file its site describes.';
+      });
+      box.append(line('Compare', input), line('', verdict));
+    }
+  }
+  box.append(line('', el('button', {class: 'pill', type: 'button', text: 'Take off the list', title: 'The file, if there is one, stays where it is.', onclick: () => { open = ''; send('downloadRemove', item.id); }})));
+  return box;
+}
+
+const SHOWS = [['all', 'All'], ['active', 'Running'], ['done', 'Finished'], ...KINDS.map(([id, label]) => [id, label]), ['other', 'Other']];
+function matches(item) {
+  if (show === 'active' && !live(item)) return false;
+  if (show === 'done' && item.state !== 'done') return false;
+  if (show !== 'all' && show !== 'active' && show !== 'done' && kindOf(item) !== show) return false;
+  if (query) {
+    const q = query.toLowerCase();
+    if (!item.name.toLowerCase().includes(q) && !item.url.toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+
+function chips() {
+  const present = new Set(['all', 'active', 'done']);
+  for (const item of items.values()) present.add(kindOf(item));
+  if (!present.has(show)) show = 'all';
+  $('#show').replaceChildren(...SHOWS.filter(([id]) => present.has(id)).map(([id, label]) =>
+    el('button', {type: 'button', role: 'radio', 'aria-checked': String(show === id), class: show === id ? 'on' : '', text: label, onclick: () => { show = id; chips(); list(); }})));
+}
+
+// The whole list again: when a download comes or goes, or the choice of what
+// to show changes. (Progress only repaints its own row.)
+function list() {
+  const into = $('#list');
+  const shown = [...items.values()].filter(matches).sort((a, b) => (live(b) - live(a)) || (b.started - a.started));
+  rows.clear();
+  into.replaceChildren();
+  for (const item of shown) {
+    const row = el('div', {class: 'dl', 'data-id': item.id},
+      el('div', {class: 'top'}, el('span', {class: 'kind'}), el('span', {class: 'name'})),
+      el('p', {class: 'sub'}), el('div', {class: 'parts'}));
+    rows.set(item.id, row);
+    into.append(row);
+    paint(item, true);
+    if (open === item.id) into.append(details(item));
+  }
+  if (!shown.length) {
+    into.append(el('p', {class: 'empty', text: !ready ? 'Reading the list\u2026' : items.size ? 'Nothing here matches.' : 'Nothing has been downloaded yet. A file you download shows here with its speed, its parts, and how far it is.'}));
+  }
+  $('#list-n').textContent = shown.length === items.size ? '' : shown.length + ' of ' + items.size;
+  $('#clear').disabled = ![...items.values()].some((item) => item.state === 'done' || item.state === 'cancelled');
+  meta();
+}
+
+function meta() {
+  let running = 0, speed = 0, waiting = 0;
+  for (const item of items.values()) {
+    if (item.state === 'running') { running += 1; speed += item.speed; }
+    else if (item.state === 'queued' || item.state === 'retrying') waiting += 1;
+  }
+  const bits = [];
+  if (running) bits.push(running + ' running', size(speed) + '/s');
+  if (waiting) bits.push(waiting + ' waiting');
+  $('#meta').textContent = bits.length ? bits.join(' \u00b7 ') : 'Nothing running';
+  document.title = running ? 'Downloads (' + running + ')' : 'Downloads';
+}
+
+function paintSettings() {
+  if (!settings) return;
+  for (const key of ['connections', 'atOnce', 'limit']) {
+    for (const b of document.querySelectorAll('#set-' + key + ' button')) {
+      const on = Number(b.dataset.v) === settings[key];
+      b.classList.toggle('on', on);
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(on));
+    }
+  }
+  for (const key of ['resume', 'keep']) {
+    $('#set-' + key).classList.toggle('on', settings[key]);
+    $('#set-' + key).setAttribute('aria-checked', String(settings[key]));
+  }
+  $('#folder').textContent = settings.folder;
+}
+
+function take(item) {
+  // The moment a waiting download tries again, on this page's clock.
+  item.until = performance.now() + item.wait * 1000;
+  items.set(item.id, item);
+}
+
+window.mastDownloads = (state) => {
+  ready = state.ready;
+  settings = state.settings;
+  items.clear();
+  for (const item of state.items) take(item);
+  paintSettings(); chips(); list();
+};
+window.mastDownloadsChanged = (changed, gone) => {
+  let again = false;
+  for (const item of changed) {
+    const had = items.get(item.id);
+    take(item);
+    // A row moves when it starts or stops being live, and comes or goes with the choice of what to show.
+    if (!had || !rows.has(item.id) !== !matches(item) || live(had) !== live(item) || kindOf(had) !== kindOf(item)) again = true;
+    else paint(item, false);
+  }
+  for (const id of gone) { if (items.delete(id)) again = true; hashes.delete(id); expect.delete(id); if (open === id) open = ''; }
+  if (again) { chips(); list(); } else { meta(); $('#clear').disabled = ![...items.values()].some((item) => item.state === 'done' || item.state === 'cancelled'); }
+};
+window.mastDownloadSettings = (next) => { settings = next; paintSettings(); };
+window.mastDownloadNew = (error) => {
+  $('#new-err').hidden = !error;
+  $('#new-err').textContent = error;
+  if (!error) $('#new').value = '';
+};
+window.mastDownloadHash = (id, hash) => { hashes.set(id, hash); if (open === id) list(); };
+// For Mast's own tests: what the page holds.
+window.mastDownloadsState = () => ({ready, settings, items: [...items.values()]});
+
+$('#new-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const link = $('#new').value.trim();
+  if (link) send('downloadNew', link);
+});
+$('#new').addEventListener('input', () => { $('#new-err').hidden = true; });
+$('#find').addEventListener('input', () => { query = $('#find').value.trim(); list(); });
+$('#clear').addEventListener('click', () => send('downloadsClear'));
+$('#folder-open').addEventListener('click', () => send('downloadsFolder'));
+for (const key of ['connections', 'atOnce', 'limit']) {
+  for (const b of document.querySelectorAll('#set-' + key + ' button')) b.addEventListener('click', () => send('downloadSet', key, Number(b.dataset.v)));
+}
+for (const key of ['resume', 'keep']) $('#set-' + key).addEventListener('click', () => settings && send('downloadSet', key, !settings[key]));
+// The seconds until the next try count down between reports.
+setInterval(() => { for (const item of items.values()) if (item.state === 'retrying') paint(item, false); }, 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send('downloadsGet'));
+send('downloadsGet');
+</script>
+</body>
+</html>

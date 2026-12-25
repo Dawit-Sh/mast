@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>History</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/history: a day, a week or a month of what was visited, with
+   the numbers behind it (mast/browser/webui/mast_history_handler.h). One hue
+   for every amount: a longer bar or a deeper square is more. */
+.lb.wide { max-width: 1080px; }
+.lb { --ink: #7f9cff; }
+.hy { display: grid; grid-template-columns: 288px minmax(0, 1fr); gap: 0 16px; align-items: start; }
+@media (max-width: 860px) { .hy { grid-template-columns: minmax(0, 1fr); } }
+.hy .box:first-child { margin-top: 16px; }
+.lb .bar .when { min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb .bar .grow { flex: 1 1 0; }
+.lb .bar .find { flex: 0 1 240px; }
+
+/* The calendar. */
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; padding: 4px 8px 8px; }
+.cal .wd { padding: 2px 0 4px; color: var(--text-3); font-size: 11px; text-align: center; }
+.cal button { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) calc(var(--v, 0) * 1%), var(--surface)); color: var(--text-2); font-size: 12px; }
+.cal button.deep { color: #0b1020; font-weight: 600; }
+.cal button:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--text-3); }
+.cal button.sel { box-shadow: inset 0 0 0 2px var(--text); }
+.cal button.out { opacity: .35; }
+.cal button:disabled { background: none; color: var(--text-3); opacity: .35; cursor: default; }
+.cal button.today::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.calh { display: flex; align-items: center; gap: 4px; }
+.calh b { flex: 1; }
+
+/* The four numbers. */
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 2px 6px 6px; }
+.nums div { padding: 8px 6px; }
+.nums b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.nums span { display: block; margin-top: 1px; color: var(--text-3); font-size: 12px; }
+
+/* A list of amounts: a name, a bar, a number. */
+.amt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; padding: 6px 8px 7px 12px;
+  border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; }
+.amt:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.amt.on { background: var(--pressed); }
+.amt .n { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.amt .n span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.amt .n img { flex: none; width: 16px; height: 16px; border-radius: 3px; }
+.amt .c { color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.amt .b { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--surface); }
+.amt .b i { display: block; height: 100%; min-width: 2px; border-radius: 2px; background: var(--ink); }
+
+/* The chart: one bar an hour or a day. */
+.chart { position: relative; padding: 6px 12px 4px; }
+.chart .top { height: 16px; color: var(--text-3); font-size: 11px; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 132px; border-bottom: 1px solid var(--line); }
+.bars button { flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; display: flex; align-items: flex-end; cursor: default; }
+.bars button.go { cursor: pointer; }
+.bars button i { display: block; width: 100%; max-width: 28px; margin: 0 auto; border-radius: 4px 4px 0 0; background: var(--ink); opacity: .85; }
+.bars button:hover i, .bars button:focus-visible i { opacity: 1; }
+.bars button:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.axis { display: flex; gap: 2px; padding-top: 4px; color: var(--text-3); font-size: 11px; }
+.axis span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+#tip { position: fixed; z-index: 9; display: none; padding: 5px 9px; border-radius: 6px; background: var(--pressed); color: var(--text);
+  font-size: 12px; white-space: nowrap; pointer-events: none; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+#tip b { font-weight: 600; }
+
+/* The visits. */
+.day { padding: 14px 12px 4px; color: var(--text-3); font-size: 12px; font-weight: 600; }
+.vr { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 2px 4px 2px 12px; border-radius: 6px; }
+.vr:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.vr .at { flex: none; width: 64px; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr img { flex: none; width: 16px; height: 16px; border-radius: 3px; }
+.vr .w { flex: 1; min-width: 0; }
+.vr a { display: block; color: var(--text); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.vr .how { display: block; color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vr .ghost { visibility: hidden; }
+.vr:hover .ghost, .vr .ghost:focus-visible { visibility: visible; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 8px 6px 12px; }
+.chips button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 10px; border: 0; border-radius: 12px;
+  background: var(--pressed); color: var(--text); font-size: 12px; }
+.chips button::after { content: "×"; color: var(--text-3); font-size: 14px; }
+.more { display: flex; justify-content: center; padding: 10px 0 6px; }
+</style>
+</head>
+<body>
+<div class="lb wide">
+  <header>
+    <nav class="tabs" aria-label="Library"><a href="bookmarks">Bookmarks</a><a class="on" href="history">History</a><a href="reading">Reading list</a><a href="notes">Notes</a><a href="feeds">Feeds</a><a href="downloads">Downloads</a></nav>
+    <span class="meta">Nothing is sent anywhere</span>
+  </header>
+
+  <div class="bar">
+    <div class="seg" id="views" role="tablist" aria-label="How much to show">
+      <button type="button" data-view="day" role="tab">Day</button>
+      <button type="button" data-view="week" role="tab">Week</button>
+      <button type="button" data-view="month" role="tab">Month</button>
+    </div>
+    <button class="ghost" id="prev" type="button" title="Earlier" aria-label="Earlier">‹</button>
+    <button class="ghost" id="next" type="button" title="Later" aria-label="Later">›</button>
+    <span class="when" id="when" aria-live="polite"></span>
+    <button class="pill" id="today" type="button">Today</button>
+    <span class="grow"></span>
+    <input class="find" id="find" type="search" placeholder="Find in these visits" aria-label="Find in these visits" spellcheck="false" autocomplete="off">
+  </div>
+
+  <div class="hy" id="hy">
+    <div>
+      <div class="box">
+        <div class="box-h calh"><b id="cal-title"></b>
+          <button class="ghost" id="cal-prev" type="button" title="The month before" aria-label="The month before">‹</button>
+          <button class="ghost" id="cal-next" type="button" title="The month after" aria-label="The month after">›</button></div>
+        <div class="cal" id="cal"></div>
+      </div>
+      <div class="box">
+        <div class="nums">
+          <div><b id="n-visits">0</b><span>visits</span></div>
+          <div><b id="n-pages">0</b><span>different pages</span></div>
+          <div><b id="n-sites">0</b><span>sites</span></div>
+          <div><b id="n-time">0 min</b><span title="How long pages were open in front, each counted for 30 minutes at most.">on pages</span></div>
+        </div>
+      </div>
+      <div class="box">
+        <div class="box-h"><b>How you got there</b></div>
+        <div id="how"></div>
+      </div>
+      <div class="box">
+        <div class="box-h"><b>Sites</b><span class="n">most visited</span></div>
+        <div id="top"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="box">
+        <div class="box-h"><b id="chart-title"></b><span class="n" id="chart-n"></span></div>
+        <div class="chart"><div class="top" id="chart-top"></div><div class="bars" id="bars"></div><div class="axis" id="axis"></div></div>
+      </div>
+      <div class="box">
+        <div class="box-h"><b>Visits</b><span class="n" id="list-n"></span>
+          <button class="pill" id="forget" type="button">Forget these…</button></div>
+        <div class="ask" id="ask" hidden><p id="ask-text"></p>
+          <button class="pill" id="ask-yes" type="button">Forget them</button><button class="pill" id="ask-no" type="button">Keep</button></div>
+        <div class="chips" id="chips" hidden></div>
+        <div id="list"></div>
+        <div class="more" id="more" hidden><button class="pill" id="more-b" type="button">Show more</button></div>
+      </div>
+      <p class="note">All of this is worked out on this computer from what the browser already keeps. A visit is a page you opened yourself: pages a site sent you through on the way and frames inside pages are left out.
+        "On pages" is how long pages were in front, as the browser measured it. Private windows keep no history.
+        <a href="chrome://history/">Chromium's own history page</a> is still there, and
+        <a href="chrome://settings/clearBrowserData">Delete browsing data</a> clears more than visits.</p>
+    </div>
+  </div>
+  <div class="box" id="private" hidden><div class="empty">A private window keeps no history, so there is nothing to show here.</div></div>
+</div>
+<div id="tip" role="tooltip"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const DAY = 86400000;
+const HOW = {
+  link: ['A link on the same site', 'a link on the same site'],
+  referral: ['A link from another site', 'a link from'],
+  typed: ['Typed the address', 'typed the address'],
+  search: ['Searched from the address bar', 'searched from the address bar'],
+  bookmark: ['A bookmark', 'a bookmark'],
+  form: ['Sent a form', 'sent a form'],
+  reload: ['Reloaded', 'reloaded'],
+  back: ['Back or forward', 'back or forward'],
+  opened: ['Opened by the browser or another app', 'opened by the browser or another app'],
+};
+
+let view = 'day';
+let anchor = midnight(new Date());         // a day inside what is shown
+let month = firstOfMonth(anchor);          // the month the calendar shows
+const filter = { text: '', site: '', how: '' };
+let data = null;                           // the last answer
+let rows = [];                             // the visits listed so far
+let number = 0;
+let loading = false;
+let findTimer = 0;
+
+function midnight(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function firstOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
+function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function monday(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+const fmt = (d, o) => d.toLocaleDateString('en-GB', o);
+const clock = (t) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+const count = (n, one, many) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+function spent(seconds) {
+  const m = Math.round(seconds / 60);
+  if (m < 1) return seconds >= 1 ? 'under a minute' : '0 min';
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+const icon = (url) => 'chrome://favicon2/?size=16&scaleFactor=2x&showFallbackMonogram=&pageUrl=' + encodeURIComponent(url);
+
+function range() {
+  if (view === 'day') return [anchor, addDays(anchor, 1)];
+  if (view === 'week') { const m = monday(anchor); return [m, addDays(m, 7)]; }
+  const f = firstOfMonth(anchor);
+  return [f, new Date(f.getFullYear(), f.getMonth() + 1, 1)];
+}
+function calendarRange() { const start = monday(month); return [start, addDays(start, 42)]; }
+function label() {
+  const [from, to] = range();
+  if (view === 'day') return fmt(from, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (view === 'month') return fmt(from, { month: 'long', year: 'numeric' });
+  const last = addDays(to, -1);
+  return `${fmt(from, { day: 'numeric', month: from.getMonth() === last.getMonth() ? undefined : 'short' })} to ${fmt(last, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+}
+
+// Asks for what is shown. `offset`: more rows of the same view.
+function ask(offset = 0) {
+  const [from, to] = range();
+  const [aroundFrom, aroundTo] = calendarRange();
+  loading = true;
+  chrome.send('historyRange', [{ from: +from, to: +to, aroundFrom: +aroundFrom, aroundTo: +aroundTo,
+    text: filter.text, site: filter.site, how: filter.how, offset, count: 200, number: ++number }]);
+}
+
+function go(newView, day) {
+  view = newView;
+  anchor = midnight(day);
+  const today = midnight(new Date());
+  if (anchor > today) anchor = today;
+  month = firstOfMonth(anchor);
+  $('ask').hidden = true;
+  ask();
+  drawHead();
+}
+function step(by) {
+  if (view === 'day') go(view, addDays(anchor, by));
+  else if (view === 'week') go(view, addDays(anchor, 7 * by));
+  else go(view, new Date(anchor.getFullYear(), anchor.getMonth() + by, 1));
+}
+
+function drawHead() {
+  for (const b of $('views').children) { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('aria-selected', String(b.dataset.view === view)); }
+  $('when').textContent = label();
+  const [, to] = range();
+  $('next').disabled = +to > Date.now();
+  $('cal-next').disabled = +new Date(month.getFullYear(), month.getMonth() + 1, 1) > Date.now();
+  $('cal-title').textContent = fmt(month, { month: 'long', year: 'numeric' });
+}
+
+function drawCalendar() {
+  const per = new Map((data.days || []).map((d) => [d.t, d.visits]));
+  const most = Math.max(1, ...per.values());
+  const [from, to] = range();
+  const [start] = calendarRange();
+  const today = +midnight(new Date());
+  const cal = $('cal');
+  cal.textContent = '';
+  for (const wd of ['M', 'T', 'W', 'T', 'F', 'S', 'S']) { const s = document.createElement('span'); s.className = 'wd'; s.textContent = wd; cal.append(s); }
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i);
+    const n = per.get(+d) || 0;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = d.getDate();
+    // Five depths, so a quiet day and a busy one are told apart at a glance.
+    const depth = n ? Math.min(5, 1 + Math.floor(4 * n / most)) : 0;
+    b.style.setProperty('--v', [0, 22, 40, 58, 78, 100][depth]);
+    if (depth >= 4) b.classList.add('deep');
+    if (d.getMonth() !== month.getMonth()) b.classList.add('out');
+    if (+d >= +from && +d < +to) b.classList.add('sel');
+    if (+d === today) b.classList.add('today');
+    b.disabled = +d > today;
+    const words = `${fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${count(n, 'visit', 'visits')}`;
+    b.title = words;
+    b.setAttribute('aria-label', words);
+    b.dataset.day = +d;
+    cal.append(b);
+  }
+}
+
+function amounts(el, items, kind) {
+  el.textContent = '';
+  if (!items.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Nothing then.'; el.append(e); return; }
+  const most = Math.max(...items.map((i) => i.visits));
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'amt' + (filter[kind] === item.id ? ' on' : '');
+    b.dataset[kind] = item.id;
+    b.setAttribute('aria-pressed', String(filter[kind] === item.id));
+    b.title = filter[kind] === item.id ? 'Show every visit again' : `Show only these ${count(item.visits, 'visit', 'visits')}`;
+    const n = document.createElement('span');
+    n.className = 'n';
+    if (item.icon) { const im = document.createElement('img'); im.src = item.icon; im.alt = ''; n.append(im); }
+    const name = document.createElement('span');
+    name.textContent = item.name;
+    n.append(name);
+    const c = document.createElement('span');
+    c.className = 'c';
+    c.textContent = item.more ? `${item.visits.toLocaleString('en-US')}  ·  ${item.more}` : item.visits.toLocaleString('en-US');
+    const bar = document.createElement('span');
+    bar.className = 'b';
+    const fill = document.createElement('i');
+    fill.style.width = (100 * item.visits / most) + '%';
+    bar.append(fill);
+    b.append(n, c, bar);
+    el.append(b);
+  }
+}
+
+function drawChart() {
+  const [from, to] = range();
+  let points;
+  if (view === 'day') {
+    points = (data.hours || []).map((n, h) => ({ n, name: `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`, tick: h % 6 === 0 ? `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}` : '' }));
+    $('chart-title').textContent = 'By hour';
+  } else {
+    const per = new Map((data.days || []).map((d) => [d.t, d.visits]));
+    points = [];
+    for (let d = from; +d < +to; d = addDays(d, 1)) {
+      points.push({ n: per.get(+d) || 0, day: +d, name: fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }),
+        tick: view === 'week' ? fmt(d, { weekday: 'short' }) : (d.getDate() === 1 || d.getDate() % 5 === 0 ? String(d.getDate()) : '') });
+    }
+    $('chart-title').textContent = 'By day';
+  }
+  const most = Math.max(0, ...points.map((p) => p.n));
+  $('chart-top').textContent = most ? `${count(most, 'visit', 'visits')} at the most` : '';
+  $('chart-n').textContent = view === 'day' ? '' : 'pick a bar to open that day';
+  const bars = $('bars');
+  const axis = $('axis');
+  bars.textContent = '';
+  axis.textContent = '';
+  for (const p of points) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (p.day && p.day <= Date.now()) { b.className = 'go'; b.dataset.day = p.day; }
+    b.dataset.tip = `<b>${p.name}</b>  ${count(p.n, 'visit', 'visits')}`;
+    b.setAttribute('aria-label', `${p.name}: ${count(p.n, 'visit', 'visits')}`);
+    const bar = document.createElement('i');
+    bar.style.height = p.n ? Math.max(2, 100 * p.n / most) + '%' : '0';
+    b.append(bar);
+    bars.append(b);
+    const t = document.createElement('span');
+    t.textContent = p.tick;
+    axis.append(t);
+  }
+}
+
+function howWords(v) {
+  if (v.how === 'referral') return `a link from ${v.fromSite || 'another site'}`;
+  if (v.how === 'link' && v.from) return `a link on ${v.from}`;
+  return HOW[v.how] ? HOW[v.how][1] : v.how;
+}
+
+function drawList() {
+  const list = $('list');
+  list.textContent = '';
+  const chips = $('chips');
+  chips.textContent = '';
+  const add = (kind, words) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.clear = kind; b.textContent = words; b.title = 'Take this away'; chips.append(b); };
+  if (filter.text) add('text', `"${filter.text}"`);
+  if (filter.site) add('site', filter.site);
+  if (filter.how) add('how', HOW[filter.how] ? HOW[filter.how][0] : filter.how);
+  chips.hidden = !chips.childElementCount;
+  const filtered = chips.childElementCount > 0;
+  $('list-n').textContent = filtered ? `${count(data.matched, 'visit', 'visits')} of ${data.total.toLocaleString('en-US')}` : count(data.total, 'visit', 'visits');
+  $('forget').hidden = !data.total || filtered;
+  if (!rows.length) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = filtered ? 'No visit then fits that.' : 'Nothing was visited then.';
+    list.append(e);
+  }
+  let last = '';
+  for (const v of rows) {
+    const d = new Date(v.t);
+    const key = d.toDateString();
+    if (view !== 'day' && key !== last) {
+      const h = document.createElement('div');
+      h.className = 'day';
+      h.textContent = fmt(d, { weekday: 'long', day: 'numeric', month: 'long' });
+      list.append(h);
+    }
+    last = key;
+    const r = document.createElement('div');
+    r.className = 'vr';
+    const at = document.createElement('span');
+    at.className = 'at';
+    at.textContent = clock(v.t);
+    const im = document.createElement('img');
+    im.src = icon(v.url);
+    im.alt = '';
+    im.loading = 'lazy';
+    const w = document.createElement('span');
+    w.className = 'w';
+    const a = document.createElement('a');
+    a.href = v.url;
+    a.textContent = v.title || v.url;
+    a.title = v.url;
+    const how = document.createElement('span');
+    how.className = 'how';
+    how.textContent = `${v.site}  ·  ${howWords(v)}${v.seconds >= 60 ? '  ·  ' + spent(v.seconds) : ''}`;
+    if (v.fromUrl) how.title = `Came from: ${v.fromUrl}`;
+    w.append(a, how);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'ghost';
+    x.textContent = '×';
+    x.title = 'Forget this page (every visit to it)';
+    x.setAttribute('aria-label', `Forget ${v.title || v.url}`);
+    x.dataset.forget = v.url;
+    r.append(at, im, w, x);
+    list.append(r);
+  }
+  $('more').hidden = rows.length >= data.matched;
+  $('more-b').textContent = `Show more (${(data.matched - rows.length).toLocaleString('en-US')} left)`;
+}
+
+function draw() {
+  $('private').hidden = !data.private;
+  $('hy').hidden = !!data.private;
+  if (data.private) return;
+  drawHead();
+  drawCalendar();
+  $('n-visits').textContent = data.total.toLocaleString('en-US');
+  $('n-pages').textContent = data.pages.toLocaleString('en-US');
+  $('n-sites').textContent = data.sites.toLocaleString('en-US');
+  $('n-time').textContent = spent(data.seconds);
+  const hows = Object.entries(data.how || {}).sort((a, b) => b[1] - a[1]);
+  amounts($('how'), hows.map(([id, visits]) => ({ id, visits, name: HOW[id] ? HOW[id][0] : id, more: Math.round(100 * visits / data.total) + '%' })), 'how');
+  amounts($('top'), (data.top || []).map((s) => ({ id: s.site, visits: s.visits, name: s.site, icon: icon('https://' + s.site + '/'), more: s.seconds >= 60 ? spent(s.seconds) : '' })), 'site');
+  drawChart();
+  drawList();
+}
+
+window.mastHistory = (n, found) => {
+  if (n !== number) return;         // an answer to a question asked over since
+  loading = false;
+  if (found.private) { data = found; draw(); return; }
+  rows = found.offset ? rows.concat(found.rows) : found.rows;
+  data = found;
+  draw();
+};
+window.mastHistoryChanged = () => ask();
+
+$('views').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(b.dataset.view, anchor); });
+$('prev').addEventListener('click', () => step(-1));
+$('next').addEventListener('click', () => step(1));
+$('today').addEventListener('click', () => go(view, new Date()));
+$('cal-prev').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); drawHead(); ask(); });
+$('cal-next').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); drawHead(); ask(); });
+$('cal').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && !b.disabled) go('day', new Date(+b.dataset.day)); });
+$('bars').addEventListener('click', (e) => { const b = e.target.closest('button.go'); if (b) go('day', new Date(+b.dataset.day)); });
+function setFilter(kind, value) { filter[kind] = filter[kind] === value ? '' : value; if (kind === 'text') $('find').value = filter.text; ask(); }
+$('how').addEventListener('click', (e) => { const b = e.target.closest('.amt'); if (b) setFilter('how', b.dataset.how); });
+$('top').addEventListener('click', (e) => { const b = e.target.closest('.amt'); if (b) setFilter('site', b.dataset.site); });
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { filter[b.dataset.clear] = ''; if (b.dataset.clear === 'text') $('find').value = ''; ask(); } });
+$('find').addEventListener('input', () => { clearTimeout(findTimer); findTimer = setTimeout(() => { filter.text = $('find').value.trim(); ask(); }, 160); });
+$('more-b').addEventListener('click', () => ask(rows.length));
+$('list').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-forget]');
+  if (x) { chrome.send('historyForget', [x.dataset.forget]); return; }
+  const a = e.target.closest('a');
+  if (a) { e.preventDefault(); chrome.send('paletteRun', ['open', a.href, false]); }
+});
+$('forget').addEventListener('click', () => {
+  const what = view === 'day' ? 'this day' : view === 'week' ? 'this week' : 'this month';
+  $('ask-text').innerHTML = `Forget all <b>${count(data.total, 'visit', 'visits')}</b> of ${what}? They can't be brought back.`;
+  $('ask').hidden = false;
+  $('ask-no').focus();
+});
+$('ask-no').addEventListener('click', () => { $('ask').hidden = true; });
+$('ask-yes').addEventListener('click', () => { const [from, to] = range(); $('ask').hidden = true; chrome.send('historyForgetRange', [+from, +to]); });
+
+// What a bar stands for, shown beside it while the pointer or the keyboard is on it.
+const tip = $('tip');
+function showTip(b) { tip.innerHTML = b.dataset.tip; tip.style.display = 'block'; const r = b.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + 'px';
+  tip.style.top = Math.max(8, r.top - tip.offsetHeight - 6 + (r.height - (b.firstChild.offsetHeight || 0))) + 'px'; }
+$('bars').addEventListener('pointerover', (e) => { const b = e.target.closest('button'); if (b) showTip(b); });
+$('bars').addEventListener('pointerleave', () => { tip.style.display = 'none'; });
+$('bars').addEventListener('focusin', (e) => { const b = e.target.closest('button'); if (b) showTip(b); });
+$('bars').addEventListener('focusout', () => { tip.style.display = 'none'; });
+
+// Keys: the arrows go a day, a week or a month back and forth when nothing is being typed.
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') step(-1);
+  else if (e.key === 'ArrowRight' && !$('next').disabled) step(1);
+});
+
+// For tests: what the page shows.
+window.mastHistoryState = () => ({ ready: !!data && !loading, view, from: +range()[0], to: +range()[1], label: label(), filter: { ...filter },
+  total: data ? data.total : 0, pages: data ? data.pages : 0, sites: data ? data.sites : 0, seconds: data ? data.seconds : 0,
+  matched: data ? data.matched : 0, how: data ? data.how : {}, top: data ? data.top : [], days: data ? data.days : [],
+  hours: data ? data.hours : [], isPrivate: !!(data && data.private),
+  rows: rows.map((v) => ({ t: v.t, url: v.url, title: v.title, site: v.site, how: v.how, fromSite: v.fromSite || '', words: howWords(v) })) });
+window.mastHistoryGo = (v, ms) => go(v, new Date(ms));
+window.mastHistoryFilter = (kind, value) => { filter[kind] = value; if (kind === 'text') $('find').value = value; ask(); };
+
+drawHead();
+ask();
+</script>
+</body>
+</html>

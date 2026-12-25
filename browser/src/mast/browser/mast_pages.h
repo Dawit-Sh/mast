@@ -34,6 +34,42 @@ std::string StartPageHtml(bool as_new_tab);
 // split view (resources/spaces.html; mast/browser/webui/mast_spaces_handler.h).
 std::string SpacesPageHtml();
 
+// chrome://mast/downloads: every download with its parts and speed, and the
+// download settings (resources/downloads.html; mast/browser/webui/
+// mast_downloads_handler.h).
+std::string DownloadsPageHtml();
+
+// chrome://deck/health: how the last time ended, what has ended badly, the
+// crash files and the connection ring (resources/health.html; mast/browser/
+// webui/mast_health_handler.h).
+std::string HealthPageHtml();
+
+// chrome://deck/palette: the box of the command palette, Ctrl+E (resources/
+// palette.html; shown over the window by mast/browser/ui/
+// mast_command_palette.h, fed by mast/browser/webui/mast_palette_handler.h).
+std::string PalettePageHtml();
+
+// chrome://deck/history: a day, a week or a month of visits with the numbers
+// behind them (resources/history.html; mast/browser/webui/
+// mast_history_handler.h). Ctrl+H opens it.
+std::string HistoryPageHtml();
+
+// chrome://deck/notes: notes in Markdown, each a .md file in the profile
+// (resources/notes.html; mast/browser/webui/mast_notes_handler.h).
+std::string NotesPageHtml();
+
+// chrome://deck/reading: the reading list, each page with the copy kept of
+// it (resources/reading.html; mast/browser/ui/mast_reading.h).
+std::string ReadingPageHtml();
+
+// chrome://deck/bookmarks: the bookmarks with folders, tags and suggestions
+// (resources/bookmarks.html; mast/browser/webui/mast_bookmarks_handler.h).
+std::string BookmarksPageHtml();
+
+// chrome://deck/feeds: the sites followed by RSS or Atom and what they
+// published (resources/feeds.html; mast/browser/webui/mast_rss_handler.h).
+std::string FeedsPageHtml();
+
 // mast://mast/welcome: the first-run page (designs C25, C26), on the picture:
 // a welcome, one-click import from another browser (mast/browser/import),
 // done. `wallpaper` is the picture's version (0: none); `credit` its photo

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Feeds</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/feeds: the sites followed by RSS or Atom and what they
+   published (mast/browser/webui/mast_rss_handler.h). The feeds at the left
+   choose what the list at the right shows. Everything a site sent is shown
+   as text. */
+.lb { max-width: 1080px; }
+.lb .cols { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0 16px; align-items: start; }
+.lb .nav { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 8px 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+.lb .nav:hover { background: var(--pressed); color: var(--text); }
+.lb .nav.on { background: var(--pressed); color: var(--text); font-weight: 600; }
+.lb .nav .fav { flex: none; width: 16px; height: 16px; border-radius: 3px; }
+.lb .nav .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .nav .ct { flex: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+.lb .nav.new .nm { color: var(--text); }
+.lb .nav.new .ct { color: var(--text); font-weight: 600; }
+.lb .nav.bad .ct::before { content: 'not reached  '; white-space: pre; font-weight: 500; color: var(--text-3); }
+.lb .side .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.lb .side .links { display: flex; gap: 12px; padding: 8px 12px 4px; font-size: 12px; }
+.lb .side .links button { padding: 0; border: 0; background: none; color: var(--text-3); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.lb .side .links button:hover { color: var(--text); }
+.lb .main .bar { margin-top: 16px; }
+.lb .main .box { margin-top: 12px; }
+.lb .box-h .pill, .lb .box-h .field { flex: none; }
+.lb .box-h .field { width: 220px; }
+.lb .about { margin: 0; padding: 2px 12px 8px; color: var(--text-3); font-size: 12px; overflow-wrap: anywhere; }
+.lb .it { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 6px; padding: 8px 6px 9px 8px; border-radius: 6px; }
+.lb .it + .it { margin-top: 1px; }
+.lb .it:hover, .lb .it:focus-within { background: var(--pressed); }
+.lb .it .dot { width: 6px; height: 6px; margin: 8px 0 0 2px; border-radius: 50%; background: var(--text); }
+.lb .it.read .dot { background: none; }
+.lb .it .name { justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.lb .it .name:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lb .it .name:disabled { cursor: default; text-decoration: none; }
+.lb .it.read .name { color: var(--text-2); font-weight: 500; }
+.lb .it .acts { display: flex; gap: 2px; align-self: start; opacity: 0; }
+.lb .it:hover .acts, .lb .it:focus-within .acts { opacity: 1; }
+.lb .it .acts .pill { height: 24px; padding: 0 9px; }
+.lb .it .sub { grid-column: 2 / 4; color: var(--text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .it .sub b { color: var(--text-2); font-weight: 500; }
+.lb .it .sum { grid-column: 2 / 4; margin: 3px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.lb .it.read .sum { color: var(--text-3); }
+.lb .more { display: flex; justify-content: center; padding: 10px 0 4px; }
+@media (max-width: 780px) { .lb .cols { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="lb">
+  <header>
+    <nav class="tabs" aria-label="Library"><a href="bookmarks">Bookmarks</a><a href="history">History</a><a href="reading">Reading list</a><a href="notes">Notes</a><a class="on" href="feeds">Feeds</a><a href="downloads">Downloads</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <form class="add" id="add-form">
+    <input id="add" placeholder="Address of a feed, or of a site that has one" autocomplete="off" spellcheck="false" aria-label="Address of a feed or a site">
+    <button class="pill" id="add-go" type="submit">Follow</button>
+  </form>
+  <p class="note" id="add-note" role="status" aria-live="polite" hidden></p>
+
+  <div id="none" class="box" hidden><div class="empty">Feeds are not kept in a private window.</div></div>
+
+  <div class="cols" id="cols">
+    <aside class="side">
+      <div class="box">
+        <div class="box-h"><b>Feeds</b><span class="n" id="feeds-n"></span></div>
+        <div id="feeds"></div>
+        <div class="links">
+          <button id="import" type="button" title="Bring the feeds of another reader: its OPML file">Import a list</button>
+          <button id="export" type="button" title="Save these feeds as an OPML file, for another reader or another computer">Export</button>
+          <input id="import-file" type="file" accept=".opml,.xml,text/xml,application/xml" hidden>
+        </div>
+      </div>
+    </aside>
+    <div class="main">
+      <div class="bar"><input class="find" id="find" type="search" placeholder="Find in what was published" autocomplete="off" spellcheck="false" aria-label="Find in what was published"></div>
+      <div class="box">
+        <div class="box-h"><b id="view-title">Unread</b><span class="n" id="view-n"></span>
+          <span id="view-acts" style="display: contents"></span>
+          <button class="pill" id="check" type="button" title="Ask the sites now">Check now</button>
+          <button class="pill" id="read-all" type="button">Mark all read</button></div>
+        <p class="about" id="about" hidden></p>
+        <div id="list"></div>
+        <div class="more" id="more" hidden><button class="pill" id="show-more" type="button">Show more</button></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">A feed is a list a site keeps of what it published (RSS or Atom). The sites are asked only while this page is open, or when you press Check now: at most every quarter of an hour each, without cookies.
+    What a site sends is shown as plain text, and a blocked site is not asked at all. Opening something opens the site in a new tab.</p>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...kids);
+  return node;
+};
+const PAGE = 200;            // rows drawn at a time
+
+let state = null;
+let ready = false;
+let view = { kind: 'unread', id: '' };   // unread | all | feed
+let find = '';
+let limit = PAGE;
+let renaming = false;        // the feed in view is getting a new name
+let adding = false;          // an address is being looked up
+let goTo = '';               // a feed to show once the browser lists it
+// In "Unread", what was unread when the view was opened stays listed after it is read:
+// a row does not vanish under the pointer.
+let kept = new Set();
+let later = new Map();       // item key -> 'saved' | 'failed'
+
+const icon = (url) => `chrome://favicon2/?size=16&scaleFactor=2x&showFallbackMonogram=&pageUrl=${encodeURIComponent(url)}`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const send = (message, args = []) => chrome.send(message, args);
+const feedOf = (id) => (state.feeds || []).find((f) => f.id === id);
+const when = (ms) => {
+  const ago = Date.now() - ms;
+  if (ago < 0 || !ms) return '';
+  if (ago < 3600000) return ago < 90000 ? 'just now' : `${Math.round(ago / 60000)} min ago`;
+  if (ago < 86400000) return `${Math.round(ago / 3600000)} h ago`;
+  if (ago < 172800000) return 'yesterday';
+  const d = new Date(ms);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+};
+
+function say(text) {
+  $('add-note').textContent = text;
+  $('add-note').hidden = !text;
+}
+
+// The items the list shows now.
+function rows() {
+  let items = state.items || [];
+  if (view.kind === 'feed') items = items.filter((i) => i.feed === view.id);
+  const q = find.trim().toLowerCase();
+  if (q) {
+    const words = q.split(/\s+/);
+    return items.filter((i) => {
+      const feed = feedOf(i.feed);
+      const text = (i.title + ' ' + i.summary + ' ' + (feed ? feed.title : '')).toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }
+  if (view.kind === 'unread') return items.filter((i) => !i.read || kept.has(i.key));
+  return items;
+}
+
+function show(kind, id = '') {
+  view = { kind, id };
+  find = '';
+  $('find').value = '';
+  limit = PAGE;
+  renaming = false;
+  kept = new Set();
+  draw();
+  window.scrollTo(0, 0);
+}
+
+function drawSide() {
+  const feeds = state.feeds || [];
+  const unread = feeds.reduce((n, f) => n + f.unread, 0);
+  const nav = (kind, id, name, count, extra = {}) => {
+    const on = view.kind === kind && view.id === id && !find.trim();
+    const b = el('button', { class: 'nav' + (on ? ' on' : '') + (extra.cls || ''), type: 'button', onclick: () => show(kind, id) });
+    if (extra.title) b.title = extra.title;
+    if (extra.icon) b.append(el('img', { class: 'fav', src: icon(extra.icon), alt: '' }));
+    b.append(el('span', { class: 'nm', text: name }), el('span', { class: 'ct', text: count }));
+    return b;
+  };
+  const list = $('feeds');
+  list.replaceChildren(
+      nav('unread', '', 'Unread', unread ? String(unread) : ''),
+      nav('all', '', 'Everything', String((state.items || []).length)));
+  if (feeds.length) list.append(el('div', { class: 'sep' }));
+  for (const f of [...feeds].sort((a, b) => a.title.localeCompare(b.title))) {
+    list.append(nav('feed', f.id, f.title, f.busy ? '…' : f.unread ? String(f.unread) : '', {
+      icon: f.site || f.url,
+      cls: (f.unread ? ' new' : '') + (f.error && !f.busy ? ' bad' : ''),
+      title: f.error ? `${f.title}: ${f.error}` : f.title,
+    }));
+  }
+  $('feeds-n').textContent = feeds.length ? String(feeds.length) : '';
+  $('export').hidden = !feeds.length;
+}
+
+function drawHead(shown, total) {
+  const feed = view.kind === 'feed' ? feedOf(view.id) : null;
+  const q = find.trim();
+  $('view-title').textContent = q ? `Found for "${q}"` : feed ? feed.title : view.kind === 'all' ? 'Everything' : 'Unread';
+  $('view-n').textContent = total ? String(total) : '';
+  const acts = $('view-acts');
+  acts.replaceChildren();
+  const about = $('about');
+  about.hidden = true;
+  if (feed && !q) {
+    if (renaming) {
+      const input = el('input', { class: 'field', id: 'rename', value: feed.title, 'aria-label': 'A name for this feed', autocomplete: 'off' });
+      const done = (keep) => {
+        if (!renaming) return;
+        renaming = false;
+        const name = input.value.trim();
+        if (keep && name && name !== feed.title) send('feedsRename', [feed.id, name]);
+        draw();
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
+      input.addEventListener('blur', () => done(true));
+      acts.append(input);
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+    } else {
+      acts.append(
+          el('button', { class: 'pill', id: 'rename-go', type: 'button', text: 'Rename', onclick: () => { renaming = true; draw(); } }),
+          el('button', { class: 'pill', id: 'remove', type: 'button', text: 'Stop following', onclick: () => {
+            send('feedsRemove', [feed.id]);
+            say(`"${feed.title}" is no longer followed.`);
+            show('unread');
+          } }));
+    }
+    const checked = feed.busy ? 'Asking the site now.' : feed.checked ? `Asked ${when(feed.checked)}.` : 'Not asked yet.';
+    about.textContent = `${feed.url}  ·  ${checked}${feed.error && !feed.busy ? '  ' + feed.error : ''}`;
+    about.hidden = false;
+  }
+  const busy = state.checking > 0;
+  $('check').disabled = busy || !(state.feeds || []).length;
+  $('check').textContent = busy ? 'Checking…' : 'Check now';
+  const unread = feed ? feed.unread : (state.feeds || []).reduce((n, f) => n + f.unread, 0);
+  $('read-all').disabled = !unread;
+}
+
+function drawList() {
+  const all = rows();
+  const list = $('list');
+  list.replaceChildren();
+  drawHead(Math.min(all.length, limit), all.length);
+  if (!all.length) {
+    const feeds = (state.feeds || []).length;
+    const text = find.trim() ? 'Nothing found.'
+        : !feeds ? 'No feeds yet. Paste the address of a site you want to follow above.'
+        : view.kind === 'unread' ? 'Nothing unread.'
+        : 'Nothing published yet.';
+    list.append(el('div', { class: 'empty', text }));
+  }
+  for (const item of all.slice(0, limit)) {
+    const feed = feedOf(item.feed);
+    const row = el('div', { class: 'it' + (item.read ? ' read' : ''), 'data-key': item.key });
+    const name = el('button', { class: 'name', type: 'button', text: item.title, onclick: () => {
+      kept.add(item.key);
+      send('feedsOpen', [item.key]);
+    } });
+    if (!item.link) { name.disabled = true; name.title = 'This one has no address to open'; }
+    else name.title = item.link;
+    const acts = el('div', { class: 'acts' });
+    const saved = later.get(item.key);
+    if (item.link) {
+      acts.append(el('button', { class: 'pill', type: 'button', text: saved === 'saved' ? 'On the reading list' : saved === 'failed' ? 'Could not be added' : 'Read later',
+        onclick: () => send('feedsLater', [item.key]) }));
+    }
+    acts.append(el('button', { class: 'pill', type: 'button', text: item.read ? 'Mark unread' : 'Mark read', onclick: () => {
+      kept.add(item.key);
+      send('feedsRead', [[item.key], !item.read]);
+    } }));
+    const sub = el('div', { class: 'sub' });
+    if (view.kind !== 'feed' || find.trim()) sub.append(el('b', { text: feed ? feed.title : '' }), '  ·  ');
+    sub.append(when(item.date));
+    row.append(el('span', { class: 'dot', 'aria-label': item.read ? 'read' : 'unread' }), name, acts, sub);
+    // An item with no title is named by its own text: not shown twice.
+    if (item.summary && !item.summary.startsWith(item.title)) row.append(el('p', { class: 'sum', text: item.summary }));
+    list.append(row);
+  }
+  $('more').hidden = all.length <= limit;
+}
+
+function draw() {
+  if (!state) return;
+  if (state.none) {
+    $('none').hidden = false;
+    $('cols').hidden = true;
+    $('add-form').hidden = true;
+    $('meta').textContent = '';
+    return;
+  }
+  if (goTo && feedOf(goTo)) { view = { kind: 'feed', id: goTo }; goTo = ''; kept = new Set(); }
+  if (view.kind === 'feed' && !feedOf(view.id)) view = { kind: 'unread', id: '' };
+  // Typing a name is not interrupted by news from the sites.
+  const typing = renaming && document.activeElement && document.activeElement.id === 'rename';
+  drawSide();
+  if (!typing) drawList();
+  const feeds = (state.feeds || []).length;
+  const unread = (state.feeds || []).reduce((n, f) => n + f.unread, 0);
+  $('meta').textContent = !state.loaded ? '' : !feeds ? 'no feeds' : `${plural(feeds, 'feed', 'feeds')} · ${unread} unread${state.checking ? ' · checking' : ''}`;
+  $('add-go').disabled = adding;
+}
+
+// The feeds as an OPML list, the file other readers take.
+function opml() {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  const lines = (state.feeds || []).map((f) =>
+      `    <outline type="rss" text="${esc(f.title)}" title="${esc(f.title)}" xmlUrl="${esc(f.url)}"${f.site ? ` htmlUrl="${esc(f.site)}"` : ''}/>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>Feeds</title></head>\n  <body>\n${lines.join('\n')}\n  </body>\n</opml>\n`;
+}
+
+window.mastFeeds = (s) => { state = s; ready = true; draw(); };
+window.mastFeedAdded = (answer) => {
+  adding = false;
+  if (answer.error) {
+    say(answer.error);
+  } else {
+    $('add').value = '';
+    const feed = state && feedOf(answer.id);
+    say(feed ? `Following "${feed.title}".` : 'Following it.');
+    goTo = answer.id;
+  }
+  draw();
+};
+window.mastFeedsImported = (count) => {
+  say(count < 0 ? 'That file is not a list of feeds (OPML).' : count ? `${plural(count, 'feed', 'feeds')} added. Asking each site now.` : 'Every feed of that list is here already.');
+};
+window.mastFeedLater = (key, ok) => { later.set(key, ok ? 'saved' : 'failed'); draw(); };
+
+$('add-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('add').value.trim();
+  if (!text || adding) return;
+  adding = true;
+  say('Looking for the feed…');
+  send('feedsAdd', [text]);
+  draw();
+});
+$('find').addEventListener('input', () => { find = $('find').value; limit = PAGE; draw(); });
+$('check').addEventListener('click', () => send('feedsCheck', [view.kind === 'feed' ? view.id : '']));
+$('read-all').addEventListener('click', () => {
+  for (const i of rows()) if (!i.read) kept.add(i.key);
+  send('feedsReadAll', [view.kind === 'feed' ? view.id : '']);
+});
+$('show-more').addEventListener('click', () => { limit += PAGE; draw(); });
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async () => {
+  const file = $('import-file').files[0];
+  $('import-file').value = '';
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { say('That file is too big to be a list of feeds.'); return; }
+  send('feedsImport', [await file.text()]);
+});
+$('export').addEventListener('click', () => {
+  const link = el('a', { href: URL.createObjectURL(new Blob([opml()], { type: 'text/x-opml' })), download: 'feeds.opml' });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+});
+// The times ("5 min ago") move on while the page is open.
+setInterval(() => { if (state && !document.hidden && !renaming) draw(); }, 60000);
+
+// For the tests.
+window.mastFeedsState = () => ({ ready, state, view, find, adding, note: $('add-note').hidden ? '' : $('add-note').textContent,
+  title: $('view-title').textContent, about: $('about').hidden ? '' : $('about').textContent,
+  rows: [...document.querySelectorAll('#list .it')].map((r) => ({ key: r.dataset.key, read: r.classList.contains('read'), title: r.querySelector('.name').textContent,
+    sub: r.querySelector('.sub').textContent, summary: r.querySelector('.sum') ? r.querySelector('.sum').textContent : '' })) });
+window.mastFeedsShow = (kind, id) => show(kind, id || '');
+window.mastFeedsOpml = () => opml();
+
+send('feedsGet');
+</script>
+</body>
+</html>

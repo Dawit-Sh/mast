@@ -5,7 +5,10 @@ Run on the builder: python3 ~/mast/remote/make-patches.py  -> /root/pw/*.patch
 Each edit asserts its anchor is found exactly once, so a Chromium upgrade that
 moves code fails loudly here instead of silently producing a broken patch.
 """
-import json, os, re, shutil, subprocess, sys, tempfile
+import json, os, re, shutil, subprocess, sys, tempfile, uuid
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import product  # the browser's name and addresses, read from src/mast/common/mast_product.h
 
 # MAST_SRC: a checkout somewhere else (win/build.ps1, a Windows machine building locally).
 SRC = os.environ.get("MAST_SRC", "/root/chromium/src")
@@ -205,7 +208,8 @@ if UNGOOGLED:
 edit(H, "components/infobars/core/infobar_delegate.h", lambda t: once(t,
     '    CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS = 140,\n  };\n',
     '    CONTEXTUAL_CUE_INFOBAR_DELEGATE_IOS = 140,\n    MAST_WIDEVINE_INFOBAR_DELEGATE = 141,  // Mast: mast_widevine.cc\n'
-    '    MAST_UPDATE_INFOBAR_DELEGATE = 142,  // Mast: mast_update_check.cc\n  };\n'))
+    '    MAST_UPDATE_INFOBAR_DELEGATE = 142,  // Mast: mast_update_check.cc\n'
+    '    MAST_CRASH_INFOBAR_DELEGATE = 143,  // Mast: mast_health.cc\n  };\n'))
 # Incognito stays available: blocks live in Local State and the navigation throttle runs
 # for every profile, so a private window is blocked exactly like a normal one.
 
@@ -215,7 +219,8 @@ edit(H, "chrome/browser/ui/webui/chrome_web_ui_configs.cc", lambda t: once(once(
     '#include "content/public/browser/webui_config_map.h"\n',
     '#include "content/public/browser/webui_config_map.h"\n#include "mast/browser/webui/mast_ui.h"\n'),
     '  auto& map = content::WebUIConfigMap::GetInstance();\n',
-    '  auto& map = content::WebUIConfigMap::GetInstance();\n  map.AddWebUIConfig(std::make_unique<mast::MastUIConfig>(mast::kMastHost));\n'),
+    '  auto& map = content::WebUIConfigMap::GetInstance();\n  map.AddWebUIConfig(std::make_unique<mast::MastUIConfig>(mast::kMastHost));\n'
+    '  map.AddWebUIConfig(std::make_unique<mast::MastUIConfig>(mast::kOldPagesHost));\n'),
     '  map.AddWebUIConfig(std::make_unique<NewTabPageUIConfig>());\n',
     '  map.AddWebUIConfig(\n      std::make_unique<mast::MastUIConfig>(chrome::kChromeUINewTabPageHost));\n'),
     '  map.AddWebUIConfig(std::make_unique<NewTabPageThirdPartyUIConfig>());\n',
@@ -368,13 +373,17 @@ edit(H, "chrome/browser/resources/settings/page_visibility.ts", lambda t: once(t
     "      privacy: {networkPrediction: true, searchPrediction: true},\n"
     "    };\n  }\n"))
 
-# mast:// for Mast's own pages, like Brave's brave://. Internally they stay chrome://
-# pages: the scheme is registered (so the omnibox treats mast://settings as a URL),
-# typing mast:// is rewritten to chrome:// first, and the omnibox shows chrome:// as mast://.
+# deck:// for the browser's own pages, like Brave's brave://. Internally they stay chrome://
+# pages: the scheme is registered (so the omnibox treats deck://settings as a URL),
+# typing deck:// is rewritten to chrome:// first, and the omnibox shows chrome:// as deck://.
+# The scheme it had before (mast://) is still understood when typed. Both names come from
+# product.py.
+assert product.SCHEME != product.OLD_SCHEME and product.HOST != product.OLD_HOST
 edit(H, "chrome/common/chrome_content_client.cc", lambda t: once(t,
     '  for (auto* standard_scheme : kChromeStandardURLSchemes)\n    schemes->standard_schemes.push_back(standard_scheme);\n',
     '  for (auto* standard_scheme : kChromeStandardURLSchemes)\n    schemes->standard_schemes.push_back(standard_scheme);\n'
-    '  schemes->standard_schemes.push_back("mast");  // Mast: mast:// opens chrome:// pages.\n'))
+    f'  schemes->standard_schemes.push_back("{product.SCHEME}");  // Mast: {product.SCHEME}:// opens chrome:// pages.\n'
+    f'  schemes->standard_schemes.push_back("{product.OLD_SCHEME}");  // Mast: its name before.\n'))
 edit(H, "chrome/browser/chrome_content_browser_client.cc", lambda t: once(once(t,
     '#include "chrome/browser/chrome_content_browser_client.h"\n',
     '#include "chrome/browser/chrome_content_browser_client.h"\n\n#include "mast/browser/mast_scheme.h"\n'),
@@ -384,18 +393,19 @@ edit(H, "chrome/browser/chrome_content_browser_client.cc", lambda t: once(once(t
     '  // The group policy NTP URL handler must be registered before'))
 edit(H, "components/omnibox/browser/location_bar_model_impl.cc", lambda t: once(t,
     '  return gfx::TruncateString(formatted_text, max_url_display_chars_,\n                             gfx::CHARACTER_BREAK);\n',
-    '  // Mast: its own pages read mast://, not chrome://.\n'
+    f'  // Mast: its own pages read {product.SCHEME}://, not chrome://.\n'
     '  std::u16string shown = formatted_text;\n'
     '  if (url.SchemeIs("chrome") && shown.starts_with(u"chrome://")) {\n'
-    '    shown.replace(0, 6, u"mast");\n  }\n'
+    '    shown.replace(0, 6, u"' + product.SCHEME + '");\n  }\n'
     '  return gfx::TruncateString(shown, max_url_display_chars_,\n                             gfx::CHARACTER_BREAK);\n'))
-# Typing mast://version in the address bar: the omnibox only treats schemes the browser
-# handles itself as URLs, and mast:// is only rewritten at navigation, so it searched.
+# Typing deck://version in the address bar: the omnibox only treats schemes the browser
+# handles itself as URLs, and deck:// is only rewritten at navigation, so it searched.
 edit(H, "chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier.cc", lambda t: once(t,
     '       base::EqualsCaseInsensitiveASCII(scheme, content::kViewSourceScheme) ||\n',
     '       base::EqualsCaseInsensitiveASCII(scheme, content::kViewSourceScheme) ||\n'
-    '       // Mast: mast:// is chrome:// (mast/browser/mast_scheme.h).\n'
-    '       base::EqualsCaseInsensitiveASCII(scheme, "mast") ||\n'))
+    f'       // Mast: {product.SCHEME}:// is chrome:// (mast/browser/mast_scheme.h).\n'
+    f'       base::EqualsCaseInsensitiveASCII(scheme, "{product.SCHEME}") ||\n'
+    f'       base::EqualsCaseInsensitiveASCII(scheme, "{product.OLD_SCHEME}") ||\n'))
 
 # New tabs show the Mast new-tab icon from the start. Before the page commits the favicon
 # driver has no icon yet, and the tab showed Chromium's default globe for a moment.
@@ -801,8 +811,13 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_infobar.h",\n'
     '      "//mast/browser/ui/mast_container_chip.cc",\n      "//mast/browser/ui/mast_container_chip.h",\n'
     '      "//mast/browser/ui/mast_container_ui.cc",\n      "//mast/browser/ui/mast_container_ui.h",\n'
+    '      "//mast/browser/ui/mast_downloads.cc",\n      "//mast/browser/ui/mast_downloads.h",\n'
+    '      "//mast/browser/ui/mast_command_palette.cc",\n      "//mast/browser/ui/mast_command_palette.h",\n'
+    '      "//mast/browser/ui/mast_connection_ring.cc",\n      "//mast/browser/ui/mast_connection_ring.h",\n'
+    '      "//mast/browser/ui/mast_health.cc",\n      "//mast/browser/ui/mast_health.h",\n'
     '      "//mast/browser/ui/mast_menu_ids.h",\n'
     '      "//mast/browser/ui/mast_put_away.cc",\n      "//mast/browser/ui/mast_put_away.h",\n'
+    '      "//mast/browser/ui/mast_reading.cc",\n      "//mast/browser/ui/mast_reading.h",\n'
     '      "//mast/browser/ui/mast_sleep.cc",\n      "//mast/browser/ui/mast_sleep.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
     '      "//mast/browser/ui/mast_tile_hooks.h",\n'
@@ -1105,8 +1120,12 @@ B = "mast-branding.patch"
 # Product names in UI strings are renamed at build time by substitute-names.py
 # (every .grd/.grdp), not by patch.
 
-# The shared WebUI "chrome-product" glyph (Settings header, About) -> Mast sails.
-SAILS = "M10 7.25V21.25H2.6Q3.4 12.75 10 7.25ZM13 2.75V21.25H21.4Q20.7 9.75 13 2.75Z"
+# The shared WebUI "chrome-product" glyph (Settings header, About) -> the browser's mark
+# (three floors of a ship), on a 24 grid. tools/brand.py draws the same shape everywhere
+# else and checks that this line still matches it.
+SAILS = ("M8.4 4H15.6A.9 .9 0 0 1 16.5 4.9V7.1A.9 .9 0 0 1 15.6 8H8.4A.9 .9 0 0 1 7.5 7.1V4.9A.9 .9 0 0 1 8.4 4Z"
+         "M5.4 9.5H18.6A.9 .9 0 0 1 19.5 10.4V12.6A.9 .9 0 0 1 18.6 13.5H5.4A.9 .9 0 0 1 4.5 12.6V10.4A.9 .9 0 0 1 5.4 9.5Z"
+         "M2 15H22L20.25 19.4Q19.8 20.5 18.6 20.5H5.4Q4.2 20.5 3.75 19.4Z")
 def sails_glyph(t):
     t, n1 = re.subn(r'(<g id="chrome-product">\s*<path d=")[^"]*(")', r"\g<1>" + SAILS + r"\g<2>", t)
     t, n2 = re.subn(r'<g id="chrome-product" viewBox="0 -960 960 960">\s*<path d="[^"]*">\s*</path>',
@@ -1130,6 +1149,15 @@ edit(B, "chrome/common/chrome_paths_linux.cc", lambda t: once(t,
 edit(B, "chrome/browser/ui/startup/infobar_utils.cc", lambda t: once(t,
     '  if (!google_apis::HasAPIKeyConfigured()) {\n',
     '  // Mast doesn\'t use Google API keys, so never nag about missing ones.\n  if (false) {\n'))
+# After a crash the tabs come back by themselves and a bar says so, in place of Chromium's
+# "Restore pages?" bubble over an empty window (mast/browser/ui/mast_health.h). In this patch
+# because the file is already edited here.
+edit(B, "chrome/browser/ui/startup/infobar_utils.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/startup/startup_browser_creator.h"\n',
+    '#include "chrome/browser/ui/startup/startup_browser_creator.h"\n#include "mast/browser/ui/mast_health.h"\n'),
+    '      !is_web_app && HasPendingUncleanExit(browser->GetProfile());\n',
+    '      !is_web_app && HasPendingUncleanExit(browser->GetProfile()) &&\n'
+    '      !mast::ShowCrashNote(browser);\n'))
 
 # ---------------------------------------------------------------- ungoogled adjustments
 U = "mast-ungoogled.patch"
@@ -1274,28 +1302,38 @@ if not UNGOOGLED:
 # ---------------------------------------------------------------- Windows
 N = "mast-windows.patch"
 
-# Windows identity: Mast's own install and profile folders (%LOCALAPPDATA%\Mast), registry
-# keys, file-type names and notification id, so it never shares them with a Chromium on the
-# same machine. The elevation and tracing services' ids stay: only Google Chrome builds
-# install those services.
+# Windows identity: the browser's own install and profile folders (%LOCALAPPDATA%\<name>),
+# registry keys, file-type names and notification id, so it never shares them with a
+# Chromium, or with another browser built from this code, on the same machine. Everything
+# comes from the name in product.py: the two ids are made from it (the same name always gives
+# the same ids, another name gives others), so a fork with its own name needs nothing here.
+# The elevation and tracing services' ids stay: only Google Chrome builds install those
+# services.
+_IDS = uuid.UUID("5d0c0f3e-6f0b-4c53-9a55-0d6b7a1f2c11")
+def _guid(purpose):
+    return uuid.uuid5(_IDS, purpose + ":" + product.NAME)
 def windows_identity(t):
+    name = product.NAME
+    setup = str(_guid("active-setup")).upper()
+    toast = _guid("toast-activator")
+    b = ["0x%02X" % x for x in toast.bytes[8:]]
     for old, new in (
-            ('kProductPathName[] = L"Chromium";', 'kProductPathName[] = L"Mast";'),
-            ('.base_app_name = L"Chromium",', '.base_app_name = L"Mast",'),
-            ('.base_app_id = L"Chromium",', '.base_app_id = L"Mast",'),
-            ('L"ChromiumHTM"', 'L"MastHTM"'),
-            ('L"Chromium HTML Document"', 'L"Mast HTML Document"'),
-            ('.direct_launch_url_scheme = "chromium",', '.direct_launch_url_scheme = "mast",'),
-            ('L"ChromiumPDF"', 'L"MastPDF"'),
-            ('L"Chromium PDF Document"', 'L"Mast PDF Document"'),
-            # Active Setup: {611C5A63-4E9C-4794-A932-CEB58E64719B}
-            ('L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}"', 'L"{611C5A63-4E9C-4794-A932-CEB58E64719B}"'),
-            # Toast activator: {C678B7C3-FCE3-4578-B9F7-3B8F801A9525}
-            ('{0x635EFA6F,', '{0xC678B7C3,'),
-            ('0x08D6,', '0xFCE3,'),
-            ('0x4EC9,', '0x4578,'),
-            ('{0xBD, 0x14, 0x8A, 0x0F, 0xDE, 0x97, 0x51,', '{0xB9, 0xF7, 0x3B, 0x8F, 0x80, 0x1A, 0x95,'),
-            ('0x59}},  // Toast Activator CLSID.', '0x25}},  // Toast Activator CLSID.')):
+            ('kProductPathName[] = L"Chromium";', f'kProductPathName[] = L"{name}";'),
+            ('.base_app_name = L"Chromium",', f'.base_app_name = L"{name}",'),
+            ('.base_app_id = L"Chromium",', f'.base_app_id = L"{name}",'),
+            ('L"ChromiumHTM"', f'L"{name}HTM"'),
+            ('L"Chromium HTML Document"', f'L"{name} HTML Document"'),
+            ('.direct_launch_url_scheme = "chromium",', f'.direct_launch_url_scheme = "{product.SCHEME}",'),
+            ('L"ChromiumPDF"', f'L"{name}PDF"'),
+            ('L"Chromium PDF Document"', f'L"{name} PDF Document"'),
+            # Active Setup
+            ('L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}"', 'L"{%s}"' % setup),
+            # Toast activator
+            ('{0x635EFA6F,', '{0x%08X,' % toast.time_low),
+            ('0x08D6,', '0x%04X,' % toast.time_mid),
+            ('0x4EC9,', '0x%04X,' % toast.time_hi_version),
+            ('{0xBD, 0x14, 0x8A, 0x0F, 0xDE, 0x97, 0x51,', '{' + ", ".join(b[:7]) + ','),
+            ('0x59}},  // Toast Activator CLSID.', b[7] + '}},  // Toast Activator CLSID.')):
         t = once(t, old, new)
     return t
 edit(N, "chrome/install_static/chromium_install_modes.h", windows_identity)
@@ -1576,6 +1614,153 @@ edit(K, "chrome/browser/performance_manager/policies/background_tab_loading_poli
     '      !page_node_data.UsesBackgroundCommunication()) {\n    return false;\n  }\n'))
 edit(K, "chrome/browser/performance_manager/BUILD.gn", lambda t: add_dep(t,
     'source_set("impl") {', "//mast/common"))
+
+# ---------------------------------------------------------------------------------------------
+# The library: downloads, history, reading list, notes, bookmarks, feeds.
+L = "mast-library.patch"
+
+# After a crash the last session is brought back like on any other start, unless it is the
+# second crash in a row (mast/browser/ui/mast_health.h). Chromium never does, and asks.
+edit(L, "chrome/browser/ui/startup/startup_browser_creator_impl.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/startup/startup_browser_creator.h"\n',
+    '#include "chrome/browser/ui/startup/startup_browser_creator.h"\n#include "mast/browser/ui/mast_health.h"\n'),
+    '    if (!(options & IS_POST_CRASH_LAUNCH)) {\n      return BrowserOpenBehavior::SYNCHRONOUS_RESTORE;\n',
+    '    if (!(options & IS_POST_CRASH_LAUNCH) || mast::RestoreAfterCrash()) {\n      return BrowserOpenBehavior::SYNCHRONOUS_RESTORE;\n'))
+
+# A sign-in reaches the disk within ten seconds, not thirty: Chromium keeps new cookies in memory
+# for up to thirty seconds, so a crash or a power cut right after signing in signed you out.
+edit(L, "net/extras/sqlite/sqlite_persistent_cookie_store.cc", lambda t: once(t,
+    '  constexpr base::TimeDelta kCommitInterval = base::Seconds(30);\n',
+    '  constexpr base::TimeDelta kCommitInterval = base::Seconds(10);  // Mast: was 30\n'))
+
+# Extensions that other programs put in the Windows registry for Google Chrome (a Drive helper,
+# an antivirus toolbar) are not for this browser. Chromium reads Chrome's own key in every build,
+# so on a fresh profile each one was fetched from Google's store by itself and then asked to be
+# switched on ("Action required" on the menu button). The browser reads a key of its own.
+edit(L, "chrome/browser/extensions/external_registry_loader_win.cc", lambda t: once(t,
+    'const wchar_t kRegistryExtensions[] = L"Software\\\\Google\\\\Chrome\\\\Extensions";\n',
+    'const wchar_t kRegistryExtensions[] = L"Software\\\\Deck\\\\Extensions";  // Mast: was Chrome\'s key\n'))
+
+# Downloads that look after themselves (mast/browser/ui/mast_downloads.h).
+# Several connections for one large file: Chromium has the code (parallel downloading) and ships
+# it switched off on desktops, with three connections. Mast's setting decides instead.
+DOWNLOAD_STATE_H = '#include "mast/common/mast_download_state.h"\n'
+edit(L, "components/download/internal/common/parallel_download_utils.cc", lambda t: once(once(once(t,
+    '#include "components/download/internal/common/parallel_download_utils.h"\n',
+    '#include "components/download/internal/common/parallel_download_utils.h"\n' + DOWNLOAD_STATE_H),
+    'int GetParallelRequestCountConfig() {\n',
+    'int GetParallelRequestCountConfig() {\n'
+    '  if (const int connections = mast::DownloadConnections()) {\n    return connections;\n  }\n'),
+    'bool IsParallelDownloadEnabled() {\n',
+    'bool IsParallelDownloadEnabled() {\n'
+    '  if (const int connections = mast::DownloadConnections()) {\n    return connections > 1;\n  }\n'))
+# A speed limit for all downloads together: with one, a reader takes one buffer at a time and
+# waits its share before the next (Chromium has no limit; it reads for up to a second, then
+# comes straight back).
+edit(L, "components/download/internal/common/download_file_impl.cc", lambda t: once(once(once(once(t,
+    # A download that stops keeps what every part had fetched (see kPartFileStaysAsItIs).
+    '      file_.Finish(potential_file_length_);\n',
+    '      file_.Finish(mast::kPartFileStaysAsItIs);\n'),
+    '#include "components/download/public/common/download_file_impl.h"\n',
+    '#include "components/download/public/common/download_file_impl.h"\n' + DOWNLOAD_STATE_H),
+    '  base::TimeDelta delta(base::Milliseconds(kMaxTimeBlockingFileThreadMs));\n',
+    '  base::TimeDelta delta(base::Milliseconds(kMaxTimeBlockingFileThreadMs));\n'
+    '  if (mast::DownloadSpeedLimit()) {\n    delta = base::TimeDelta();\n  }\n'),
+    '    task_runner_->PostTask(FROM_HERE,\n'
+    '                           source_stream->read_stream_callback()->callback());\n',
+    '    task_runner_->PostDelayedTask(\n'
+    '        FROM_HERE, source_stream->read_stream_callback()->callback(),\n'
+    '        mast::DownloadSpeedWait(total_incoming_data_size));\n'))
+# A download's extra connections are opened once. Chromium opens them when the file is ready and
+# again when a paused download goes on "if they weren't sent yet", and only a DCHECK keeps the
+# two apart: a pause and a resume in a download's first moments opened them twice, two readers
+# got the same place in the file, and the browser ended on CHECK(inserted) in
+# DownloadFileImpl::AddInputStream (seen in the download test, 2026-12-25).
+edit(L, "components/download/internal/common/parallel_download_job.cc", lambda t: once(t,
+    '  DCHECK(!is_paused());\n'
+    '  if (is_canceled_ ||\n',
+    '  DCHECK(!is_paused());\n'
+    '  if (requests_sent_ || is_canceled_ ||  // Mast: once\n'))
+# How many connections a download opens is asked for that download: a second download from a site
+# that already has one running in parts takes one (mast/common/mast_download_state.h says why).
+edit(L, "components/download/internal/common/parallel_download_job.cc", lambda t: once(once(t,
+    '#include "components/download/internal/common/parallel_download_utils.h"\n',
+    '#include "components/download/internal/common/parallel_download_utils.h"\n' + DOWNLOAD_STATE_H),
+    'int ParallelDownloadJob::GetParallelRequestCount() const {\n',
+    'int ParallelDownloadJob::GetParallelRequestCount() const {\n'
+    '  if (const int connections = mast::DownloadConnectionsFor(\n'
+    '          download_item_->GetGuid(),\n'
+    '          std::string(download_item_->GetURL().host()))) {\n'
+    '    return connections;\n  }\n'))
+# A running download's place is written down every three seconds, not every ten, and a stop is
+# written down at once: what a crash or a power cut can cost is the last three seconds, and a
+# download stopped as the browser closes (mast_download_exit.h) is on record before it is gone.
+edit(L, "components/download/internal/common/download_db_cache.cc", lambda t: once(once(t,
+    'const int kUpdateDBIntervalMs = 10000;\n',
+    'const int kUpdateDBIntervalMs = 3000;  // Mast: was 10000\n'),
+    '  if (current_path != previous_path || paused != previous_paused ||\n'
+    '      danger_type != previous_danger_type) {\n',
+    '  if (current_path != previous_path || paused != previous_paused ||\n'
+    '      danger_type != previous_danger_type ||\n'
+    '      (previous_info && previous_info->state != state)) {  // Mast: a stop\n'))
+# The other half of the same fix: a file with holes is hashed and cut to its length only when
+# that length is known, which is when it is whole (Chromium cuts it to the number of bytes
+# received otherwise, and so throws away the later parts of a download that stopped).
+edit(L, "components/download/internal/common/base_file.cc", lambda t: once(t,
+    '  // TODO(qinmin): verify that all the holes have been filled.\n'
+    '  if (is_sparse_file_) {\n',
+    '  // TODO(qinmin): verify that all the holes have been filled.\n'
+    '  if (is_sparse_file_ && expected_size > 0) {  // Mast: holes stay, see mast_download_state.h\n'))
+edit(L, "components/download/internal/common/BUILD.gn", lambda t: add_dep(t,
+    'source_set("internal") {', "//mast/common"))
+# Closing the browser keeps a running download's part file, so it goes on next time
+# (mast/common/mast_download_exit.h): Chromium cancels it and deletes what it had. The two places
+# that end downloads at exit ask Mast first, and a download that is kept doesn't hold the window
+# open with "a download is in progress".
+DOWNLOAD_EXIT_H = '#include "mast/common/mast_download_exit.h"\n'
+edit(L, "chrome/browser/download/download_core_service_impl.cc", lambda t: once(once(once(t,
+    '#include "chrome/browser/download/download_core_service_impl.h"\n',
+    '#include "chrome/browser/download/download_core_service_impl.h"\n' + DOWNLOAD_EXIT_H),
+    '  if (!download_manager_created_)\n    return 0;\n'
+    '  return profile_->GetDownloadManager()->BlockingShutdownCount();\n',
+    '  if (!download_manager_created_)\n    return 0;\n'
+    '  if (mast::KeepDownloadsAtExit() && !profile_->IsOffTheRecord()) {\n    return 0;\n  }\n'
+    '  return profile_->GetDownloadManager()->BlockingShutdownCount();\n'),
+    '    if (download->GetState() == download::DownloadItem::IN_PROGRESS) {\n'
+    '      download->Cancel(/*user_cancel=*/false);\n',
+    '    if (download->GetState() == download::DownloadItem::IN_PROGRESS) {\n'
+    '      if (trigger == DownloadCoreService::CancelDownloadsTrigger::kShutdown &&\n'
+    '          mast::KeepDownloadAtExit(download, profile_->IsOffTheRecord())) {\n'
+    '        continue;\n      }\n'
+    '      download->Cancel(/*user_cancel=*/false);\n'))
+edit(L, "chrome/browser/download/BUILD.gn", lambda t: add_dep(t,
+    'source_set("impl") {', "//mast/common"))
+edit(L, "content/browser/download/download_manager_impl.cc", lambda t: once(once(t,
+    '#include "content/browser/download/download_manager_impl.h"\n',
+    '#include "content/browser/download/download_manager_impl.h"\n' + DOWNLOAD_EXIT_H),
+    '    if (download->GetState() == download::DownloadItem::IN_PROGRESS) {\n'
+    '      download->Cancel(false);\n',
+    '    if (download->GetState() == download::DownloadItem::IN_PROGRESS) {\n'
+    '      if (mast::KeepDownloadAtExit(download,\n'
+    '                                   browser_context_->IsOffTheRecord())) {\n'
+    '        continue;\n      }\n'
+    '      download->Cancel(false);\n'))
+# Ctrl+J and "Downloads" in the menu open Mast's page (chrome://downloads still answers).
+edit(L, "chrome/browser/ui/chrome_pages.cc", lambda t: once(t,
+    '  ShowSingletonTabOverwritingNTP(browser, GURL(kChromeUIDownloadsURL));\n',
+    f'  ShowSingletonTabOverwritingNTP(browser, GURL("chrome://{product.HOST}/downloads"));\n'))
+# Ctrl+H and "History" in the menu open Mast's page: days, weeks and months with the numbers
+# behind them (chrome://history still answers, and a search for one site still goes there).
+edit(L, "chrome/browser/ui/chrome_pages.cc", lambda t: once(t,
+    '  GURL url = GURL(kChromeUIHistoryURL);\n',
+    f'  GURL url = GURL(host_name.empty() ? "chrome://{product.HOST}/history"\n'
+    '                                    : kChromeUIHistoryURL);  // Mast\n'))
+# Ctrl+Shift+O and "Bookmarks" in the menu open Mast's page: folders, tags and suggestions
+# (chrome://bookmarks still answers, and "Show in folder" still goes there).
+edit(L, "chrome/browser/ui/chrome_pages.cc", lambda t: once(t,
+    '  ShowSingletonTabIgnorePathOverwriteNTP(browser, GURL(kChromeUIBookmarksURL));\n',
+    '  ShowSingletonTabIgnorePathOverwriteNTP(\n'
+    f'      browser, GURL("chrome://{product.HOST}/bookmarks"));  // Mast\n'))
 
 os.makedirs(WORK, exist_ok=True)
 json.dump(EDITS, open(os.path.join(WORK, "edits.json"), "w"), indent=1)

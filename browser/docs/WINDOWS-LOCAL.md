@@ -1,4 +1,4 @@
-# Building Mast on a Windows PC
+# Building on a Windows PC
 
 The second route to a Windows build, beside the cross-compile from Linux that
 [WINDOWS.md](WINDOWS.md) plans: a local build on a Windows PC, free. Nothing here rents a
@@ -7,8 +7,14 @@ in WINDOWS.md and applies to both routes. The scripts are in
 `browser/win/`; they are the Windows twin of `remote/bootstrap.sh` and `remote/build.sh` and
 run the same Python helpers, so the Linux and Windows builds can't drift apart.
 
-Status: the scripts download the source, write and apply Mast's patches and configure the
-build. The first full compile has not finished yet, so the steps after `gn gen` are untested.
+Status: it builds, runs and installs. The tests in `browser/tests/` run against this build.
+
+Is this PC ready? This checks everything below and says what to install for whatever is
+missing (it changes nothing):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File browser\win\doctor.ps1
+```
 
 ## What the PC needs
 
@@ -26,11 +32,25 @@ build. The first full compile has not finished yet, so the steps after `gn gen` 
 
 ## Building
 
+One command does all of it, from an empty `C:\src` with `depot_tools` cloned into it
+(`doctor.ps1` prints the clone command) to an installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Target mini_installer -Jobs 8
+```
+
+It downloads Chromium if it isn't there, writes and applies the patches, copies the code in
+and compiles. It can be stopped and started again at any point. The browser is
+`C:\src\chromium\src\out\Mast\chrome.exe`, the installer `mini_installer.exe` beside it.
+The steps one at a time, when something needs a closer look:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File browser\win\sync.ps1    # the source, once (hours)
 powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -NoBuild   # patches + gn gen
 powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Jobs 4    # the compile
 ```
+
+Then test it: `node browser/tests/run.mjs` (see `browser/tests/README.md`).
 
 - Everything lands under `C:\src` (`-Root` changes it): `depot_tools`, `chromium\src`, and the
   build in `chromium\src\out\Mast`.
@@ -63,17 +83,11 @@ powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Jobs 4    # the 
 
 ## Known gaps
 
-Of WINDOWS.md's list under "What needs changing":
-
-- Written, not seen on screen yet: Snap Layouts on the one-row window (the row's end under
-  minimise, maximise and close goes to the frame, `IsOneRowFrameSpace`), and the caption
-  button and accent border colours (Mast's colour mixer, under `IS_WIN`). The row's empty
-  space isn't a drag handle yet.
-- The importer already reads the Windows profile folders (`mast_import.cc`).
-- Open: Inter. The UI and Mast's pages show Segoe UI, because the bundled font reaches
-  Linux through fontconfig and Windows has no such door for a private font.
-- Open: updates. The update check is off on Windows.
-- No installer has been built yet (`-Target mini_installer`).
+- Updates: there is no updater on Windows yet. A new version is a new installer.
+- The build in `out\Mast` is not an optimised ("official") build: it is the one that
+  compiles fastest. An official build goes in its own folder and takes much longer.
+- The installer is not signed, so Windows asks before running it.
+- The file icons for documents and PDFs are still Chromium's.
 
 ## When something stops
 

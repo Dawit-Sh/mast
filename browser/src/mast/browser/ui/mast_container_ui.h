@@ -10,6 +10,7 @@
 
 #include "components/tabs/public/tab_interface.h"
 #include "mast/browser/containers/mast_containers.h"
+#include "mast/common/mast_product.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/menus/simple_menu_model.h"
 
@@ -43,7 +44,7 @@ namespace mast {
 
 // Where containers and workspaces are made, renamed, coloured, reordered and
 // deleted.
-inline constexpr char kSpacesUrl[] = "chrome://mast/spaces";
+inline constexpr char kSpacesUrl[] = "chrome://" MAST_PAGES_HOST "/spaces";
 
 // A small filled circle in `color`, for menu rows. `ring`: only its outline,
 // the mark of a temporary container.

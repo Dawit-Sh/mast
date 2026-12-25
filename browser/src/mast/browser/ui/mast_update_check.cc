@@ -37,6 +37,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "mast/browser/mast_prefs.h"
+#include "mast/common/mast_product.h"
 #include "mast/common/mast_version.h"
 #include "net/base/load_flags.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
@@ -105,7 +106,8 @@ class Bar : public ConfirmInfoBarDelegate {
     return MAST_UPDATE_INFOBAR_DELEGATE;
   }
   std::u16string GetMessageText() const override {
-    return u"Mast " + base::UTF8ToUTF16(version_) +
+    return std::u16string(kProductName16) + u" " +
+           base::UTF8ToUTF16(version_) +
            u" is out. To update, run the installer again in a terminal.";
   }
   int GetButtons() const override { return BUTTON_OK; }

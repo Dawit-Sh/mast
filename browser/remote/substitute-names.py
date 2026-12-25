@@ -1,4 +1,5 @@
-"""Rename the product to Mast in every UI string file (.grd/.grdp) of the tree.
+"""Rename the product in every UI string file (.grd/.grdp) of the tree, to the name in
+src/mast/common/mast_product.h (remote/product.py reads it).
 
 Runs on the builder during each build (after patches). Only files whose text
 changes are rewritten, so unchanged files keep their mtimes and don't rebuild.
@@ -10,6 +11,14 @@ to English until we add .xtb fingerprint remapping.
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import product
+
+NAME = product.NAME
+# This browser is built on Mast (https://github.com/mast-browser/mast, by 0xmiki). When it
+# carries another name, its About page says so, after the credit to Chromium.
+CREDIT = "" if NAME == "Mast" else " Built on Mast by 0xmiki."
 
 SRC = sys.argv[1]
 DRY = "--dry-run" in sys.argv
@@ -24,13 +33,14 @@ PROTECT = [
     "Chromecast", "Chrome Enterprise", "Chrome Browser Cloud", "Chrome Sync",
     "Google Chrome Frame",
 ]
+AUTHORS = "The Mast Authors" if NAME == "Mast" else f"The {NAME} Authors and The Mast Authors"
 RULES = [
-    (re.compile(r"The Chromium Authors"), "The Mast Authors"),
-    # Google's store, named the way Brave names it (it isn't Mast's store).
+    (re.compile(r"The Chromium Authors"), AUTHORS),
+    # Google's store, named the way Brave names it (it isn't this browser's store).
     (re.compile(r"\bChrome Web Store\b"), "Web Store"),
-    (re.compile(r"\bGoogle Chrome\b"), "Mast"),
-    (re.compile(r"\bChromium\b"), "Mast"),
-    (re.compile(r"\bChrome\b(?![.:/_-])"), "Mast"),
+    (re.compile(r"\bGoogle Chrome\b"), NAME),
+    (re.compile(r"\bChromium\b"), NAME),
+    (re.compile(r"\bChrome\b(?![.:/_-])"), NAME),
 ]
 
 
@@ -55,6 +65,11 @@ def rename(text):
             s = rx.sub(rep, s)
         return s
     text = re.sub(r"<message\b[\s\S]*?</message>", body, text)
+    # The About page's credit line ("... is made possible by the Chromium open source project
+    # and other open source software.") also names the browser this one is built on.
+    if CREDIT:
+        text = re.sub(r'(open source software<ph name="END_LINK_OSS">[^<]*</ph>\.)(?!' + re.escape(CREDIT) + ")",
+                      lambda m: m.group(1) + CREDIT, text)
     for token, phrase in shields.items():
         text = text.replace(token, phrase)
     return text

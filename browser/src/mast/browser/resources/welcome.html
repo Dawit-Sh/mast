@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Welcome to Mast</title>
+<title>Welcome to {{NAME}}</title>
 {{ICON}}
 <style>{{STYLE}}
 /* The welcome page (design C25; Canvas "Onboarding"), opened once on a new
@@ -82,7 +82,7 @@ button { font: inherit; cursor: pointer; }
 <div id="wall" aria-hidden="true"></div>
 <main>
   <section class="step on" id="s0">
-    <h1>Welcome to Mast</h1>
+    <h1>Welcome to {{NAME}}</h1>
     <button class="primary go" data-go="1">Get started</button>
   </section>
 
@@ -107,7 +107,7 @@ button { font: inherit; cursor: pointer; }
     <h2>You're all set</h2>
     <div class="sum" id="sum"></div>
     <div class="actions">
-      <button class="secondary" id="default">Make Mast your default browser</button>
+      <button class="secondary" id="default">Make {{NAME}} your default browser</button>
       <button class="primary" id="start">Start browsing</button>
     </div>
   </section>
@@ -199,7 +199,7 @@ window.mastWelcome = (m) => {
   if ('isDefault' in m) {
     const b = $('default');
     b.disabled = m.isDefault;
-    b.textContent = m.isDefault ? 'Mast is your default browser' : 'Make Mast your default browser';
+    b.textContent = m.isDefault ? '{{NAME}} is your default browser' : 'Make {{NAME}} your default browser';
   }
 };
 

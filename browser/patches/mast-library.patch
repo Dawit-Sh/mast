@@ -1,0 +1,291 @@
+diff -ruN a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -183,6 +183,7 @@
+   public_deps = [ ":download" ]
+ 
+   deps = [
++    "//mast/common",
+     ":status_text_builder_utils",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:primitives",
+diff -ruN a/chrome/browser/download/download_core_service_impl.cc b/chrome/browser/download/download_core_service_impl.cc
+--- a/chrome/browser/download/download_core_service_impl.cc
++++ b/chrome/browser/download/download_core_service_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/download/download_core_service_impl.h"
++#include "mast/common/mast_download_exit.h"
+ 
+ #include <memory>
+ 
+@@ -142,6 +143,9 @@
+ int DownloadCoreServiceImpl::BlockingShutdownCount() const {
+   if (!download_manager_created_)
+     return 0;
++  if (mast::KeepDownloadsAtExit() && !profile_->IsOffTheRecord()) {
++    return 0;
++  }
+   return profile_->GetDownloadManager()->BlockingShutdownCount();
+ }
+ 
+@@ -156,6 +160,10 @@
+   download_manager->GetAllDownloads(&downloads);
+   for (auto& download : downloads) {
+     if (download->GetState() == download::DownloadItem::IN_PROGRESS) {
++      if (trigger == DownloadCoreService::CancelDownloadsTrigger::kShutdown &&
++          mast::KeepDownloadAtExit(download, profile_->IsOffTheRecord())) {
++        continue;
++      }
+       download->Cancel(/*user_cancel=*/false);
+       if (trigger == DownloadCoreService::CancelDownloadsTrigger::kShutdown) {
+         manager_delegate_->OnDownloadCanceledAtShutdown(download);
+diff -ruN a/chrome/browser/extensions/external_registry_loader_win.cc b/chrome/browser/extensions/external_registry_loader_win.cc
+--- a/chrome/browser/extensions/external_registry_loader_win.cc
++++ b/chrome/browser/extensions/external_registry_loader_win.cc
+@@ -35,7 +35,7 @@
+ namespace {
+ 
+ // The Registry subkey that contains information about external extensions.
+-const wchar_t kRegistryExtensions[] = L"Software\\Google\\Chrome\\Extensions";
++const wchar_t kRegistryExtensions[] = L"Software\\Deck\\Extensions";  // Mast: was Chrome's key
+ 
+ // Registry value of the key that defines the installation parameter.
+ const wchar_t kRegistryExtensionInstallParam[] = L"install_parameter";
+diff -ruN a/chrome/browser/ui/chrome_pages.cc b/chrome/browser/ui/chrome_pages.cc
+--- a/chrome/browser/ui/chrome_pages.cc
++++ b/chrome/browser/ui/chrome_pages.cc
+@@ -323,7 +323,8 @@
+ 
+ void ShowBookmarkManager(BrowserWindowInterface* browser) {
+   base::RecordAction(UserMetricsAction("ShowBookmarkManager"));
+-  ShowSingletonTabIgnorePathOverwriteNTP(browser, GURL(kChromeUIBookmarksURL));
++  ShowSingletonTabIgnorePathOverwriteNTP(
++      browser, GURL("chrome://deck/bookmarks"));  // Mast
+ }
+ 
+ void ShowBookmarkManagerForNode(BrowserWindowInterface* browser,
+@@ -343,7 +344,8 @@
+   }
+ 
+   base::RecordAction(UserMetricsAction("ShowHistory"));
+-  GURL url = GURL(kChromeUIHistoryURL);
++  GURL url = GURL(host_name.empty() ? "chrome://deck/history"
++                                    : kChromeUIHistoryURL);  // Mast
+   if (!host_name.empty()) {
+     GURL::Replacements replacements;
+     std::string query("q=");
+@@ -378,7 +380,7 @@
+         ->HideBubble();
+   }
+ #endif
+-  ShowSingletonTabOverwritingNTP(browser, GURL(kChromeUIDownloadsURL));
++  ShowSingletonTabOverwritingNTP(browser, GURL("chrome://deck/downloads"));
+ }
+ 
+ void ShowExtensions(BrowserWindowInterface* browser,
+diff -ruN a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -47,6 +47,7 @@
+ #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+ #include "chrome/browser/ui/startup/infobar_utils.h"
+ #include "chrome/browser/ui/startup/startup_browser_creator.h"
++#include "mast/browser/ui/mast_health.h"
+ #include "chrome/browser/ui/startup/startup_infobar_observer.h"
+ #include "chrome/browser/ui/startup/startup_tab.h"
+ #include "chrome/browser/ui/startup/startup_tab_provider.h"
+@@ -832,7 +833,7 @@
+   if (pref.ShouldRestoreLastSession()) {
+     // Don't perform a session restore on a post-crash launch, as this could
+     // cause a crash loop.
+-    if (!(options & IS_POST_CRASH_LAUNCH)) {
++    if (!(options & IS_POST_CRASH_LAUNCH) || mast::RestoreAfterCrash()) {
+       return BrowserOpenBehavior::SYNCHRONOUS_RESTORE;
+     }
+   }
+diff -ruN a/components/download/internal/common/BUILD.gn b/components/download/internal/common/BUILD.gn
+--- a/components/download/internal/common/BUILD.gn
++++ b/components/download/internal/common/BUILD.gn
+@@ -74,6 +74,7 @@
+   ]
+ 
+   deps = [
++    "//mast/common",
+     "//base",
+     "//components/download/database",
+     "//components/download/public/common:interfaces",
+diff -ruN a/components/download/internal/common/base_file.cc b/components/download/internal/common/base_file.cc
+--- a/components/download/internal/common/base_file.cc
++++ b/components/download/internal/common/base_file.cc
+@@ -355,7 +355,7 @@
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+ 
+   // TODO(qinmin): verify that all the holes have been filled.
+-  if (is_sparse_file_) {
++  if (is_sparse_file_ && expected_size > 0) {  // Mast: holes stay, see mast_download_state.h
+     // Determine the target physical size to truncate to.
+     // If expected_size is provided (> 0), use that; otherwise fall back to
+     // bytes_so_far_.
+diff -ruN a/components/download/internal/common/download_db_cache.cc b/components/download/internal/common/download_db_cache.cc
+--- a/components/download/internal/common/download_db_cache.cc
++++ b/components/download/internal/common/download_db_cache.cc
+@@ -20,7 +20,7 @@
+ 
+ // Interval between download DB updates.
+ // TODO(qinmin): make this finch configurable.
+-const int kUpdateDBIntervalMs = 10000;
++const int kUpdateDBIntervalMs = 3000;  // Mast: was 10000
+ 
+ enum class ShouldUpdateDownloadDBResult {
+   NO_UPDATE,
+@@ -69,7 +69,8 @@
+   // type changes, Chrome should commit the history immediately so that the state
+   // is not lost if Chrome crashes or is killed right away.
+   if (current_path != previous_path || paused != previous_paused ||
+-      danger_type != previous_danger_type) {
++      danger_type != previous_danger_type ||
++      (previous_info && previous_info->state != state)) {  // Mast: a stop
+     return ShouldUpdateDownloadDBResult::UPDATE_IMMEDIATELY;
+   }
+ 
+diff -ruN a/components/download/internal/common/download_file_impl.cc b/components/download/internal/common/download_file_impl.cc
+--- a/components/download/internal/common/download_file_impl.cc
++++ b/components/download/internal/common/download_file_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "components/download/public/common/download_file_impl.h"
++#include "mast/common/mast_download_state.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -638,6 +639,9 @@
+   InputStream::StreamState state(InputStream::EMPTY);
+   DownloadInterruptReason reason = DOWNLOAD_INTERRUPT_REASON_NONE;
+   base::TimeDelta delta(base::Milliseconds(kMaxTimeBlockingFileThreadMs));
++  if (mast::DownloadSpeedLimit()) {
++    delta = base::TimeDelta();
++  }
+   // Take care of any file local activity required.
+   do {
+     state = source_stream->Read(&incoming_data, &incoming_data_size);
+@@ -694,8 +698,9 @@
+     source_stream->read_stream_callback()->Reset(base::BindOnce(
+         &DownloadFileImpl::StreamActive, weak_factory_.GetWeakPtr(),
+         source_stream, MOJO_RESULT_OK));
+-    task_runner_->PostTask(FROM_HERE,
+-                           source_stream->read_stream_callback()->callback());
++    task_runner_->PostDelayedTask(
++        FROM_HERE, source_stream->read_stream_callback()->callback(),
++        mast::DownloadSpeedWait(total_incoming_data_size));
+   } else if (state == InputStream::EMPTY && !should_terminate) {
+     source_stream->RegisterDataReadyCallback(
+         base::BindRepeating(&DownloadFileImpl::StreamActive, weak_factory_.GetWeakPtr(),
+@@ -941,7 +946,7 @@
+ 
+   // TODO(b/367257039): Maintain obfuscated file hash for interrupted downloads.
+   std::optional<crypto::hash::Hasher> hash_state =
+-      file_.Finish(potential_file_length_);
++      file_.Finish(mast::kPartFileStaysAsItIs);
+   main_task_runner_->PostTask(
+       FROM_HERE,
+       base::BindOnce(&DownloadDestinationObserver::DestinationError, observer_,
+diff -ruN a/components/download/internal/common/parallel_download_job.cc b/components/download/internal/common/parallel_download_job.cc
+--- a/components/download/internal/common/parallel_download_job.cc
++++ b/components/download/internal/common/parallel_download_job.cc
+@@ -9,6 +9,7 @@
+ #include "base/functional/bind.h"
+ #include "base/time/time.h"
+ #include "components/download/internal/common/parallel_download_utils.h"
++#include "mast/common/mast_download_state.h"
+ #include "components/download/public/common/download_create_info.h"
+ #include "components/download/public/common/download_stats.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+@@ -90,6 +91,11 @@
+ }
+ 
+ int ParallelDownloadJob::GetParallelRequestCount() const {
++  if (const int connections = mast::DownloadConnectionsFor(
++          download_item_->GetGuid(),
++          std::string(download_item_->GetURL().host()))) {
++    return connections;
++  }
+   return GetParallelRequestCountConfig();
+ }
+ 
+@@ -139,7 +145,7 @@
+ void ParallelDownloadJob::BuildParallelRequests() {
+   DCHECK(!requests_sent_);
+   DCHECK(!is_paused());
+-  if (is_canceled_ ||
++  if (requests_sent_ || is_canceled_ ||  // Mast: once
+       download_item_->GetState() != DownloadItem::DownloadState::IN_PROGRESS) {
+     return;
+   }
+diff -ruN a/components/download/internal/common/parallel_download_utils.cc b/components/download/internal/common/parallel_download_utils.cc
+--- a/components/download/internal/common/parallel_download_utils.cc
++++ b/components/download/internal/common/parallel_download_utils.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "components/download/internal/common/parallel_download_utils.h"
++#include "mast/common/mast_download_state.h"
+ 
+ #include "base/metrics/field_trial_params.h"
+ #include "base/strings/string_number_conversions.h"
+@@ -167,6 +168,9 @@
+ }
+ 
+ int GetParallelRequestCountConfig() {
++  if (const int connections = mast::DownloadConnections()) {
++    return connections;
++  }
+   std::string finch_value = base::GetFieldTrialParamValueByFeature(
+       features::kParallelDownloading, kParallelRequestCountFinchKey);
+   int result;
+@@ -205,6 +209,9 @@
+ }
+ 
+ bool IsParallelDownloadEnabled() {
++  if (const int connections = mast::DownloadConnections()) {
++    return connections > 1;
++  }
+   bool feature_enabled =
+       base::FeatureList::IsEnabled(features::kParallelDownloading);
+   // Disabled when |kEnableParallelDownloadFinchKey| Finch config is set to
+diff -ruN a/content/browser/download/download_manager_impl.cc b/content/browser/download/download_manager_impl.cc
+--- a/content/browser/download/download_manager_impl.cc
++++ b/content/browser/download/download_manager_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "content/browser/download/download_manager_impl.h"
++#include "mast/common/mast_download_exit.h"
+ 
+ #include <iterator>
+ #include <utility>
+@@ -741,6 +742,10 @@
+   for (const auto& it : downloads_by_guid_) {
+     download::DownloadItemImpl* download = it.second;
+     if (download->GetState() == download::DownloadItem::IN_PROGRESS) {
++      if (mast::KeepDownloadAtExit(download,
++                                   browser_context_->IsOffTheRecord())) {
++        continue;
++      }
+       download->Cancel(false);
+       if (delegate_) {
+         delegate_->OnDownloadCanceledAtShutdown(download);
+diff -ruN a/net/extras/sqlite/sqlite_persistent_cookie_store.cc b/net/extras/sqlite/sqlite_persistent_cookie_store.cc
+--- a/net/extras/sqlite/sqlite_persistent_cookie_store.cc
++++ b/net/extras/sqlite/sqlite_persistent_cookie_store.cc
+@@ -1233,7 +1233,7 @@
+     PendingOperation::OperationType op,
+     const CanonicalCookie& cc) {
+   // Commit every 30 seconds.
+-  constexpr base::TimeDelta kCommitInterval = base::Seconds(30);
++  constexpr base::TimeDelta kCommitInterval = base::Seconds(10);  // Mast: was 30
+   // Commit right away if we have more than 512 outstanding operations.
+   constexpr size_t kCommitAfterBatchSize = 512;
+   DCHECK(!background_task_runner()->RunsTasksInCurrentSequence());

@@ -9,6 +9,7 @@
 #include "mast/browser/mast_blocklist.h"
 #include "mast/browser/mast_blocks.h"
 #include "mast/browser/mast_page_backdrop.h"
+#include "mast/common/mast_product.h"
 #include "mast/ui/color/mast_palette.h"
 
 namespace mast {
@@ -145,6 +146,43 @@ constexpr char kSpacesPage[] =
 #include "mast/browser/resources/spaces_html.inc"
     ;
 
+// The library pages' shared look (resources/kit.html), for {{KIT}}.
+constexpr char kLibraryKit[] =
+#include "mast/browser/resources/kit_html.inc"
+    ;
+
+constexpr char kDownloadsPage[] =
+#include "mast/browser/resources/downloads_html.inc"
+    ;
+
+constexpr char kHealthPage[] =
+#include "mast/browser/resources/health_html.inc"
+    ;
+
+constexpr char kPalettePage[] =
+#include "mast/browser/resources/palette_html.inc"
+    ;
+
+constexpr char kHistoryPage[] =
+#include "mast/browser/resources/history_html.inc"
+    ;
+
+constexpr char kNotesPage[] =
+#include "mast/browser/resources/notes_html.inc"
+    ;
+
+constexpr char kReadingPage[] =
+#include "mast/browser/resources/reading_html.inc"
+    ;
+
+constexpr char kBookmarksPage[] =
+#include "mast/browser/resources/bookmarks_html.inc"
+    ;
+
+constexpr char kFeedsPage[] =
+#include "mast/browser/resources/feeds_html.inc"
+    ;
+
 // The blocklist (categories, sites, how long), shared by chrome://mast and the
 // new tab page's panel.
 constexpr char kBlocklist[] =
@@ -155,7 +193,7 @@ constexpr char kBlocklist[] =
 // for the tab icon of Mast's own pages. Same image as the IDR_NTP_FAVICON
 // override, so the tab never switches between two icons.
 constexpr char kIcon[] =
-    R"(<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAABmJLR0QA/wD/AP+gvaeTAAABdElEQVRYhe3WK0sEYRjF8XMWXFHQNQgWwSAo4r1atGnxAwiKwQvYLKJoUATFZhMMBvG7bdn3ecLWhfdYRhDdHce5sAj+68xwfgzMBfivYCGEh74CzEwhhCdJtTzX57roayRP3P1ZEvsCSDo0s6t+AkDy1t13+gYAQEkv7r5YCcDMbjKcNiTpTVK9NIAkmtkjgOss5wNYdvfL0gBmdg/gNOP4R5fuvlAYEELYJ3nxy3EAGIgx3hcCuPsSgOcc4wAAkttmtpYLIGlA0ivJwbyABHGXC2Bm5wBWiowDgKSNtMeyK6Ddbo+TPCs6/qmjXwE6nc4VgNGy1iXtNZvN4UwAd28AOC5rPGmsXq9vZgLEGHcBdNUWiWQ2AICDsseTtn4EmNkkydWKAFOtVmsmFQCg620qq1qttpwKILleJQDAfCpAUubveM7megKSn8rZKtdJTvcEhBAmAAxVCYgxjvUEoMQ3X69IjqQBvh0sO0mNqjf++3u9AzybiKYKPRSRAAAAAElFTkSuQmCC">)";
+    R"(<link rel="icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAA00lEQVR42u2VMQrCQBRE34pFCgsLGw+bW6QRFCPmGB7AAwheQLDQ7VKkEDZNArJkTRb9G9QdWNKEzPyd+ROltWZMTBgZUYCPgD1gBp7t0I8qjxAaz+FUzMDPCcg93s0kQvhfFvjs/Fvd4LLACA2s4hp+jYBcgCuLPdAn4Cyw+65zAxJbwC7g4AVQ2QIK4BFIwKbLggtwCEB+BE6uEIawYfVqDRPgCsyFyEtg2Tw7b6ASKqEW62dyVw+kTSAlkp/6NOEMWHyI/G5P3mLa41cZf8fSqAExWWltfwY09gAAAABJRU5ErkJggg==">)";
 
 std::string Hex(SkColor c) {
   return base::StringPrintf("#%02x%02x%02x", SkColorGetR(c), SkColorGetG(c),
@@ -165,8 +203,11 @@ std::string Hex(SkColor c) {
 std::string Fill(std::string page) {
   base::ReplaceSubstringsAfterOffset(&page, 0, "{{STYLE}}", 
                                      std::string(kStyle) + PaletteCss());
+  base::ReplaceSubstringsAfterOffset(&page, 0, "{{KIT}}", kLibraryKit);
   base::ReplaceSubstringsAfterOffset(&page, 0, "{{ICON}}", kIcon);
   base::ReplaceSubstringsAfterOffset(&page, 0, "{{BLOCKLIST}}", kBlocklist);
+  // Last, so the name is filled in inside the pieces above too.
+  base::ReplaceSubstringsAfterOffset(&page, 0, "{{NAME}}", kProductName);
   return page;
 }
 
@@ -233,10 +274,42 @@ std::string SpacesPageHtml() {
   return Fill(kSpacesPage);
 }
 
+std::string DownloadsPageHtml() {
+  return Fill(kDownloadsPage);
+}
+
+std::string HealthPageHtml() {
+  return Fill(kHealthPage);
+}
+
+std::string PalettePageHtml() {
+  return Fill(kPalettePage);
+}
+
+std::string HistoryPageHtml() {
+  return Fill(kHistoryPage);
+}
+
+std::string NotesPageHtml() {
+  return Fill(kNotesPage);
+}
+
+std::string ReadingPageHtml() {
+  return Fill(kReadingPage);
+}
+
+std::string BookmarksPageHtml() {
+  return Fill(kBookmarksPage);
+}
+
+std::string FeedsPageHtml() {
+  return Fill(kFeedsPage);
+}
+
 std::string StartPageHtml(bool as_new_tab) {
   std::string page = Fill(kStartPage);
   base::ReplaceSubstringsAfterOffset(&page, 0, "{{TITLE}}",
-                                     as_new_tab ? "New Tab" : "Mast");
+                                     as_new_tab ? "New Tab" : kProductName);
   return page;
 }
 

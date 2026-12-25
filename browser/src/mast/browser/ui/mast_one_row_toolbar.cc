@@ -32,6 +32,11 @@
 #include "mast/browser/ui/mast_container_chip.h"
 #include "mast/browser/ui/mast_container_ui.h"
 #include "mast/browser/ui/mast_shortcuts.h"
+#include "mast/browser/ui/mast_connection_ring.h"
+#include "mast/browser/ui/mast_downloads.h"
+#include "mast/browser/ui/mast_reading.h"
+#include "mast/browser/ui/mast_command_palette.h"
+#include "mast/browser/ui/mast_health.h"
 #include "mast/browser/ui/mast_sleep.h"
 #include "mast/browser/ui/mast_stacks.h"
 #include "mast/browser/ui/mast_tiles.h"
@@ -41,6 +46,7 @@
 #include "mast/browser/ui/mast_workspace_button.h"
 #include "mast/browser/ui/mast_workspaces.h"
 #include "mast/common/mast_features.h"
+#include "mast/common/mast_product.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
@@ -78,7 +84,7 @@ void OpenWelcome(base::WeakPtr<BrowserWindowInterface> weak) {
       tabs && tabs->count() == 1 ? tabs->GetActiveWebContents() : nullptr;
   const bool lone_new_tab = only && only->GetVisibleURL().SchemeIs("chrome") &&
                             only->GetVisibleURL().host() == "newtab";
-  browser->OpenGURL(GURL("chrome://mast/welcome"),
+  browser->OpenGURL(GURL(std::string(kPagesUrl) + "welcome"),
                     lone_new_tab ? WindowOpenDisposition::kCurrentTab
                                  : WindowOpenDisposition::kNewForegroundTab);
 }
@@ -147,6 +153,10 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   // Tab sleeping: the settings are in place before the window has a tab.
   StartSleep();
   if (browser && browser->GetProfile()) {
+    // Downloads: several connections, a queue, and going on after a stop.
+    StartDownloads(browser->GetProfile());
+    // The reading list: a page added to it gets a copy kept.
+    StartReading(browser->GetProfile());
     FinishRemovedContainers(browser->GetProfile());
     // And the temporary ones forget when their last tab has closed.
     WatchContainers(browser->GetProfile());
@@ -155,6 +165,9 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   // once for the whole browser.
   MastWidevine::Start();
   MastUpdateCheck::Start();
+  StartHealth();
+  AttachConnectionRing(browser);
+  AttachCommandPalette(browser);
   if (!IsOneRowWindow() || !browser ||
       browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
     return;

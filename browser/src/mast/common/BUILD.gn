@@ -5,8 +5,12 @@
 
 source_set("common") {
   sources = [
+    "mast_download_exit.h",
+    "mast_download_state.cc",
+    "mast_download_state.h",
     "mast_features.cc",
     "mast_features.h",
+    "mast_product.h",
     "mast_sleep_state.cc",
     "mast_sleep_state.h",
     "mast_tab_bar_state.cc",

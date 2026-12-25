@@ -187,7 +187,7 @@ function mastConfirmForever(what, confirm) {
   const d = document.createElement('dialog');
   d.className = 'forever';
   d.innerHTML = `<h3>Block forever?</h3>
-    <p>${String(what).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))} will never open in Mast again. Think it over: this is the one choice Mast won't let you take back.</p>
+    <p>${String(what).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))} will never open in {{NAME}} again. Think it over: this is the one choice {{NAME}} won't let you take back.</p>
     <ul><li>No end date</li><li>No way to lift it, from here or from Settings</li><li>No undo after 10 seconds</li></ul>
     <div class="acts"><button class="no">Cancel</button><button class="hold"><span>Hold to block forever</span></button></div>
     <div class="foot">Keep holding for 2 seconds.</div>`;
@@ -350,7 +350,7 @@ const MastBlocklist = (() => {
   const SC_EMPTY = {name: '', url: '', key: '', listening: false, msg: '', bad: false, err: false, ok: false, editing: ''};
   const sc = {...SC_EMPTY};
   const SC_TAKEN = {D: 'focuses the address bar', E: 'opens the menu', F: 'opens the menu'};
-  const SC_HELP = 'Click the keys box and press a letter. Mast keeps Alt + D, E, F and 1–9; the other letters are yours.';
+  const SC_HELP = 'Click the keys box and press a letter. {{NAME}} keeps Alt + D, E, F and 1–9; the other letters are yours.';
 
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const hm = (t) => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
@@ -519,7 +519,7 @@ const MastBlocklist = (() => {
     let lists;
     if (c.own) lists = mine.length ? box('Sites', 'Yours: remove any of them', mine.map((s) => site(c, s, sel)).join('')) : '<div class="empty">No sites yet. Add one above.</div>';
     else lists = (mine.length ? box('Added by you', 'Remove these any time', mine.map((s) => site(c, s, sel)).join('')) : '')
-      + (mast.length ? box('Included', 'Part of Mast. Untick one to leave it out.', mast.map((s) => site(c, s, sel)).join('')) : '');
+      + (mast.length ? box('Included', 'Part of {{NAME}}. Untick one to leave it out.', mast.map((s) => site(c, s, sel)).join('')) : '');
     return `<div class="sv">
         <button class="back" data-view="" aria-label="Back to categories">${mastIcon('chevron-left', 16)}</button>
         ${title}<span class="n">${esc(sub)}</span>${c.own ? del : all}
@@ -864,7 +864,7 @@ const MastBlocklist = (() => {
         handled = true;
         if (r.shortcut === 'added') {
           const saved = sc.editing ? 'Saved' : 'Added';
-          Object.assign(sc, SC_EMPTY, {ok: true, msg: `${saved}. Press Alt + ${r.key} anywhere in Mast.`});
+          Object.assign(sc, SC_EMPTY, {ok: true, msg: `${saved}. Press Alt + ${r.key} anywhere in {{NAME}}.`});
         } else if (r.shortcut === 'badUrl') {
           Object.assign(sc, {err: true, ok: false, msg: 'That doesn’t look like a web address.'});
         } else {

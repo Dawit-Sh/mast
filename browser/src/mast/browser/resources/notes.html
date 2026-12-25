@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/notes: notes in Markdown, each a .md file in the profile
+   (mast/browser/webui/mast_notes_handler.h). The list on the left, the note
+   on the right: written, read, or both side by side. */
+.lb.wide { max-width: 1180px; padding-bottom: 32px; }
+.nt { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 780px) { .nt { grid-template-columns: minmax(0, 1fr); } }
+.nt .box { margin-top: 0; }
+.side { position: sticky; top: 16px; display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+.side .find { height: 30px; margin: 4px 6px 6px; padding: 0 10px; border: 0; border-radius: 8px; outline: 0; background: var(--surface); color: var(--text); font: inherit; }
+.side .find::placeholder { color: var(--text-3); }
+.side .find:focus { box-shadow: 0 0 0 1px var(--text-3); }
+#notes, #gone { overflow-y: auto; scrollbar-width: thin; }
+.n1 { display: block; width: 100%; padding: 7px 10px 8px 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; text-align: left; }
+.n1:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.n1.on { background: var(--pressed); }
+.n1 b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n1 b.none { color: var(--text-3); font-weight: 400; }
+.n1 span { display: block; margin-top: 1px; color: var(--text-3); font-size: 12px; }
+.gone-h { display: flex; align-items: center; width: 100%; margin-top: 6px; padding: 8px 10px 8px 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text-3); font: inherit; font-size: 12px; text-align: left; }
+.gone-h:hover { color: var(--text-2); }
+.g1 { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; }
+.g1 span { flex: 1; min-width: 0; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ed { display: flex; flex-direction: column; min-height: calc(100vh - 150px); }
+.ed .box-h { flex: none; }
+.ed .box-h .n { text-align: right; }
+.panes { flex: 1; display: grid; grid-template-columns: 1fr; min-height: 0; }
+.panes.both { grid-template-columns: 1fr 1fr; }
+.panes.both #read { border-left: 1px solid var(--line); }
+@media (max-width: 1000px) { .panes.both { grid-template-columns: 1fr; } .panes.both #read { border-left: 0; border-top: 1px solid var(--line); } }
+#write { display: block; width: 100%; min-height: 420px; height: 100%; margin: 0; padding: 14px 16px 24px; border: 0; outline: 0; resize: none; background: none; color: var(--text);
+  font: 14px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; box-sizing: border-box; }
+#write::placeholder { color: var(--text-3); }
+#read { min-width: 0; padding: 10px 18px 24px; overflow-wrap: anywhere; user-select: text; line-height: 1.6; }
+#read > :first-child { margin-top: 6px; }
+#read h1, #read h2, #read h3, #read h4 { margin: 20px 0 6px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+#read h1 { font-size: 24px; } #read h2 { font-size: 19px; } #read h3 { font-size: 16px; } #read h4 { font-size: 14px; }
+#read p { margin: 8px 0; }
+#read ul, #read ol { margin: 8px 0; padding-left: 24px; }
+#read li { margin: 2px 0; }
+#read li.task { list-style: none; margin-left: -22px; }
+#read li.task input { margin: 0 8px 0 0; vertical-align: -1px; accent-color: var(--text-2); }
+#read li.done { color: var(--text-3); text-decoration: line-through; }
+#read blockquote { margin: 10px 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); color: var(--text-2); }
+#read code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+#read pre { margin: 10px 0; padding: 10px 12px; border-radius: 8px; background: var(--surface); overflow-x: auto; }
+#read pre code { padding: 0; background: none; }
+#read hr { height: 1px; margin: 18px 0; border: 0; background: var(--line); }
+#read a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+#read .empty { padding: 4px 0; }
+.foot { flex: none; display: flex; gap: 14px; padding: 8px 12px 4px; border-top: 1px solid var(--line); color: var(--text-3); font-size: 12px; }
+.foot .grow { flex: 1; }
+.start { padding: 56px 16px 64px; text-align: center; color: var(--text-3); }
+.start .pill { margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="lb wide">
+  <header>
+    <nav class="tabs" aria-label="Library"><a href="bookmarks">Bookmarks</a><a href="history">History</a><a href="reading">Reading list</a><a class="on" href="notes">Notes</a><a href="feeds">Feeds</a><a href="downloads">Downloads</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <div class="nt">
+    <div class="box side">
+      <div class="box-h"><b>Notes</b><span class="n" id="count"></span>
+        <button class="pill" id="new" type="button" title="A new note (Alt+N)">New</button></div>
+      <input class="find" id="find" type="search" placeholder="Find a note" aria-label="Find a note" spellcheck="false" autocomplete="off">
+      <div id="notes" role="listbox" aria-label="Notes"></div>
+      <button class="gone-h" id="gone-h" type="button" hidden aria-expanded="false"></button>
+      <div id="gone" hidden></div>
+    </div>
+
+    <div class="box ed" id="ed">
+      <div class="box-h">
+        <div class="seg" id="modes" role="tablist" aria-label="How to show the note">
+          <button type="button" data-mode="write" role="tab">Write</button>
+          <button type="button" data-mode="both" role="tab">Both</button>
+          <button type="button" data-mode="read" role="tab">Read</button>
+        </div>
+        <span class="n" id="saved" role="status" aria-live="polite"></span>
+        <button class="pill" id="delete" type="button" title="Moves the note to Deleted. It can be put back.">Delete</button>
+      </div>
+      <div class="panes" id="panes">
+        <textarea id="write" spellcheck="true" aria-label="The note, in Markdown"
+            placeholder="# A title&#10;&#10;Write here. **bold**, *italic*, `code`, - lists, - [ ] things to do, > quotes, [links](https://example.com)"></textarea>
+        <div id="read" aria-label="The note, as it reads"></div>
+      </div>
+      <div class="foot"><span id="words"></span><span class="grow"></span><span id="when"></span></div>
+    </div>
+    <div class="box" id="start" hidden><div class="start">No notes yet.<br><button class="pill" id="start-new" type="button">Write the first one</button></div></div>
+  </div>
+  <p class="note">Each note is a plain <b>.md</b> file on this computer, in <a href="#" id="folder">the notes folder</a> of this profile: any editor can open them, and copying the folder is a backup.
+    A deleted note is moved to "Deleted", not removed. To keep a note beside a page, open Notes in a tab and put the two in split view.</p>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const write = $('write');
+const read = $('read');
+
+let notes = [];
+let deleted = [];
+let current = '';            // the id of the note in the editor
+let loaded = false;          // its text has arrived
+let dirty = false;           // typed since the last save was sent
+let saving = 0;              // saves sent and not yet answered
+let failed = false;
+let saveTimer = 0;
+let mode = localStorage.getItem('notes-mode') || (innerWidth >= 1000 ? 'both' : 'write');
+let ready = false;
+let wantOpen = '';           // a note to open once the list has it
+
+const when = (ms) => {
+  const d = new Date(ms);
+  const day = d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
+};
+
+// ---- Markdown, read into page elements. Nothing a note says is ever run or
+// taken as HTML: every piece of text goes in as text.
+const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\*[^*\s][^*\n]*\*)|(\b_[^_\s][^_\n]*_\b)|(~~[^~\n]+~~)|(\[[^\]\n]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
+function link(href, parent, text) {
+  let url = null;
+  try { url = new URL(href); } catch { /* not an address */ }
+  if (!url || !['http:', 'https:', 'mailto:'].includes(url.protocol)) { parent.append(text); return; }
+  const a = document.createElement('a');
+  a.href = url.href;
+  a.title = url.href;
+  inline(text, a, true);
+  parent.append(a);
+}
+function inline(text, parent, inLink) {
+  let at = 0;
+  for (const m of text.matchAll(INLINE)) {
+    if (m.index > at) parent.append(text.slice(at, m.index));
+    const s = m[0];
+    const wrap = (tag, inner) => { const el = document.createElement(tag); inline(inner, el, inLink); parent.append(el); };
+    if (m[1]) { const c = document.createElement('code'); c.textContent = s.slice(1, -1); parent.append(c); }
+    else if (m[2] || m[3]) wrap('strong', s.slice(2, -2));
+    else if (m[4] || m[5]) wrap('em', s.slice(1, -1));
+    else if (m[6]) wrap('del', s.slice(2, -2));
+    else if (m[7] && !inLink) { const cut = s.indexOf(']('); link(s.slice(cut + 2, -1), parent, s.slice(1, cut)); }
+    else if (m[8] && !inLink) link(s, parent, s);
+    else parent.append(s);
+    at = m.index + s.length;
+  }
+  if (at < text.length) parent.append(text.slice(at));
+}
+function render(text, into, quoted) {
+  into.textContent = '';
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let i = 0;
+  let para = [];
+  const flush = () => { if (para.length) { const p = document.createElement('p'); inline(para.join(' '), p); into.append(p); para = []; } };
+  while (i < lines.length) {
+    const line = lines[i];
+    let m;
+    if (/^```/.test(line)) {
+      flush();
+      const code = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      const pre = document.createElement('pre');
+      const c = document.createElement('code');
+      c.textContent = code.join('\n');
+      pre.append(c);
+      into.append(pre);
+    } else if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
+      flush();
+      const h = document.createElement('h' + Math.min(4, m[1].length));
+      inline(m[2].replace(/\s+#+\s*$/, ''), h);
+      into.append(h);
+      i++;
+    } else if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      flush();
+      into.append(document.createElement('hr'));
+      i++;
+    } else if (/^>\s?/.test(line)) {
+      flush();
+      const quote = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) quote.push(lines[i++].replace(/^>\s?/, ''));
+      const q = document.createElement('blockquote');
+      render(quote.join('\n'), q, true);
+      into.append(q);
+    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      flush();
+      const ordered = /^\s*\d+[.)]\s+/.test(line);
+      const list = document.createElement(ordered ? 'ol' : 'ul');
+      while (i < lines.length && (m = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i])) && /^\s*\d+[.)]\s+/.test(lines[i]) === ordered) {
+        const li = document.createElement('li');
+        const task = /^\[([ xX])\]\s+(.*)$/.exec(m[2]);
+        if (task) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.checked = task[1] !== ' ';
+          // Inside a quote the line numbers are the quote's own: shown, not ticked.
+          if (quoted) box.disabled = true; else box.dataset.line = i;
+          box.setAttribute('aria-label', task[2]);
+          li.className = 'task' + (box.checked ? ' done' : '');
+          li.append(box);
+          inline(task[2], li);
+        } else {
+          inline(m[2], li);
+        }
+        list.append(li);
+        i++;
+      }
+      into.append(list);
+    } else if (!line.trim()) {
+      flush();
+      i++;
+    } else {
+      para.push(line.trim());
+      i++;
+    }
+  }
+  flush();
+  if (!into.childElementCount && into === read) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'Nothing written yet.'; into.append(e); }
+}
+
+// ---- The list.
+function drawList() {
+  const q = $('find').value.trim().toLowerCase();
+  const list = $('notes');
+  list.textContent = '';
+  const shown = notes.filter((n) => !q || (n.title || '').toLowerCase().includes(q));
+  for (const n of shown) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'n1' + (n.id === current ? ' on' : '');
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(n.id === current));
+    b.dataset.id = n.id;
+    const t = document.createElement('b');
+    t.textContent = n.title || 'Empty note';
+    if (!n.title) t.className = 'none';
+    const d = document.createElement('span');
+    d.textContent = when(n.modified);
+    b.append(t, d);
+    list.append(b);
+  }
+  if (!shown.length && notes.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No note has that in its title.'; list.append(e); }
+  $('count').textContent = notes.length ? String(notes.length) : '';
+  const gh = $('gone-h');
+  gh.hidden = !deleted.length;
+  gh.textContent = `Deleted (${deleted.length})`;
+  const gone = $('gone');
+  if (!deleted.length) gone.hidden = true;
+  gone.textContent = '';
+  for (const n of deleted) {
+    const r = document.createElement('div');
+    r.className = 'g1';
+    const t = document.createElement('span');
+    t.textContent = n.title || 'Empty note';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill';
+    b.textContent = 'Put back';
+    b.dataset.restore = n.id;
+    r.append(t, b);
+    gone.append(r);
+  }
+  $('start').hidden = notes.length > 0;
+  $('ed').hidden = !notes.length;
+}
+
+function drawNote() {
+  for (const b of $('modes').children) { b.classList.toggle('on', b.dataset.mode === mode); b.setAttribute('aria-selected', String(b.dataset.mode === mode)); }
+  $('panes').className = 'panes' + (mode === 'both' ? ' both' : '');
+  write.hidden = mode === 'read';
+  read.hidden = mode === 'write';
+  if (!read.hidden) render(write.value, read);
+  const words = (write.value.trim().match(/\S+/g) || []).length;
+  $('words').textContent = `${words.toLocaleString('en-US')} ${words === 1 ? 'word' : 'words'}`;
+  const n = notes.find((x) => x.id === current);
+  $('when').textContent = n ? `Changed ${when(n.modified)}` : '';
+  $('saved').textContent = failed ? 'Could not be saved (too long, or the disk is full)' : dirty || saving ? 'Saving…' : loaded ? 'Saved' : '';
+}
+
+// The text as it stands goes to the browser at once and then a few times a second while
+// typing. The browser keeps it and writes it if this page goes away before the save below
+// comes: closing the window right after the last key does not lose the last words.
+let draftTimer = 0;
+let draftAt = 0;
+function draft() {
+  clearTimeout(draftTimer);
+  draftTimer = 0;
+  if (!current || !loaded || !dirty) return;
+  draftAt = Date.now();
+  chrome.send('notesDraft', [current, write.value]);
+}
+function draftSoon() {
+  const gap = write.value.length > 100000 ? 1000 : 150;
+  const since = Date.now() - draftAt;
+  if (since >= gap) draft();
+  else if (!draftTimer) draftTimer = setTimeout(draft, gap - since);
+}
+
+function save() {
+  clearTimeout(saveTimer);
+  clearTimeout(draftTimer);
+  draftTimer = 0;
+  if (!current || !loaded || !dirty) return;
+  dirty = false;
+  saving++;
+  chrome.send('notesWrite', [current, write.value]);
+}
+function openNote(id) {
+  if (id === current) return;
+  save();
+  current = id;
+  loaded = false;
+  failed = false;
+  write.value = '';
+  write.disabled = true;
+  drawList();
+  drawNote();
+  if (id) chrome.send('notesRead', [id]);
+}
+
+window.mastNotes = (s) => {
+  notes = s.notes;
+  deleted = s.deleted;
+  ready = true;
+  $('meta').textContent = s.folder;
+  if (wantOpen && notes.some((n) => n.id === wantOpen)) { const id = wantOpen; wantOpen = ''; openNote(id); }
+  else if (!notes.some((n) => n.id === current)) { current = ''; if (notes.length) openNote(notes[0].id); }
+  drawList();
+  drawNote();
+};
+window.mastNote = (id, text) => {
+  if (id !== current) return;
+  loaded = true;
+  write.disabled = text === null;
+  write.value = text === null ? '' : text;
+  if (text === null) { failed = true; }
+  drawNote();
+};
+window.mastNoteSaved = (id, ok) => { saving = Math.max(0, saving - 1); if (id === current) failed = !ok; drawNote(); };
+window.mastNoteMade = (id) => { wantOpen = id; setTimeout(() => write.focus(), 60); };
+
+write.addEventListener('input', () => { dirty = true; failed = false; clearTimeout(saveTimer); saveTimer = setTimeout(save, 500); draftSoon(); drawNote(); });
+// Tab indents; Enter goes on with a list; Ctrl+B and Ctrl+I mark what is selected.
+write.addEventListener('keydown', (e) => {
+  const put = (text, select) => { document.execCommand('insertText', false, text); if (select) write.setSelectionRange(select[0], select[1]); };
+  if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); put('  '); }
+  else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey) {
+    const before = write.value.slice(0, write.selectionStart);
+    const line = before.slice(before.lastIndexOf('\n') + 1);
+    const m = /^(\s*)([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?(.*)$/.exec(line);
+    if (!m) return;
+    e.preventDefault();
+    if (!m[4]) { write.setSelectionRange(write.selectionStart - line.length, write.selectionStart); put(''); return; }
+    const next = /^\d+/.test(m[2]) ? (parseInt(m[2], 10) + 1) + m[2].replace(/^\d+/, '') : m[2];
+    put(`\n${m[1]}${next} ${m[3] ? '[ ] ' : ''}`);
+  } else if (e.ctrlKey && !e.altKey && (e.key === 'b' || e.key === 'i')) {
+    e.preventDefault();
+    const sign = e.key === 'b' ? '**' : '*';
+    const [a, z] = [write.selectionStart, write.selectionEnd];
+    put(sign + write.value.slice(a, z) + sign, [a + sign.length, z + sign.length]);
+  }
+});
+// What was typed in the last half second is saved before the tab or the browser goes.
+window.addEventListener('beforeunload', save);
+window.addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+$('notes').addEventListener('click', (e) => { const b = e.target.closest('.n1'); if (b) openNote(b.dataset.id); });
+$('find').addEventListener('input', drawList);
+$('new').addEventListener('click', () => { save(); chrome.send('notesNew', []); });
+$('start-new').addEventListener('click', () => chrome.send('notesNew', []));
+$('delete').addEventListener('click', () => { if (!current) return; save(); const id = current; current = ''; chrome.send('notesDelete', [id]); });
+$('gone-h').addEventListener('click', () => { const g = $('gone'); g.hidden = !g.hidden; $('gone-h').setAttribute('aria-expanded', String(!g.hidden)); });
+$('gone').addEventListener('click', (e) => { const b = e.target.closest('[data-restore]'); if (b) { wantOpen = b.dataset.restore; chrome.send('notesRestore', [b.dataset.restore]); } });
+$('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { mode = b.dataset.mode; localStorage.setItem('notes-mode', mode); drawNote(); } });
+$('folder').addEventListener('click', (e) => { e.preventDefault(); chrome.send('notesFolder', []); });
+read.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (a) { e.preventDefault(); if (/^https?:/.test(a.href)) chrome.send('paletteRun', ['open', a.href, false]); return; }
+  // A thing to do, ticked where it is read: the line in the note changes with it.
+  if (e.target.matches('input[type="checkbox"]') && !write.disabled) {
+    const lines = write.value.split('\n');
+    const n = +e.target.dataset.line;
+    if (lines[n] !== undefined) {
+      lines[n] = lines[n].replace(/\[([ xX])\]/, e.target.checked ? '[x]' : '[ ]');
+      write.value = lines.join('\n');
+      write.dispatchEvent(new Event('input'));
+    }
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); $('new').click(); } });
+
+// For tests: what the page shows.
+window.mastNotesState = () => ({ ready, current, loaded, text: write.value, dirty, saving, failed, mode,
+  notes: notes.map((n) => ({ id: n.id, title: n.title, size: n.size })), deleted: deleted.map((n) => ({ id: n.id, title: n.title })),
+  folder: $('meta').textContent });
+window.mastNotesType = (text) => { write.value = text; write.dispatchEvent(new Event('input')); };
+window.mastNotesOpen = (id) => openNote(id);
+
+drawNote();
+chrome.send('notesList', []);
+</script>
+</body>
+</html>

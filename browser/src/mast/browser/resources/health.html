@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Health</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/health. What ended badly, newest first: when, what, and why
+   in a sentence. */
+.lb .ev { display: flex; gap: 14px; padding: 9px 6px 10px 12px; border-radius: 6px; }
+.lb .ev + .ev { margin-top: 1px; }
+.lb .ev .when { flex: none; width: 128px; padding-top: 1px; color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.lb .ev .what { flex: 1; min-width: 0; }
+.lb .ev .what b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.lb .ev .what span { display: block; margin-top: 2px; color: var(--text-3); font-size: 12px; }
+.lb .last { padding: 10px 12px 12px; }
+.lb .last b { display: block; font-weight: 600; }
+.lb .last span { display: block; margin-top: 3px; color: var(--text-2); max-width: 640px; }
+.lb .dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--text-3); vertical-align: 1px; }
+.lb .dot.ok { background: #43d18a; }
+</style>
+</head>
+<body>
+<div class="lb">
+  <header>
+    <nav class="tabs"><a class="on" href="health">Health</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <div class="box">
+    <div class="box-h"><b>Last time</b></div>
+    <div class="last"><b id="last-title"></b><span id="last-more"></span></div>
+  </div>
+
+  <div class="box">
+    <div class="box-h"><b>What ended badly</b><span class="n" id="list-n"></span>
+      <button class="pill" id="clear" type="button" title="Empties this list. Nothing else changes.">Clear list</button></div>
+    <div id="list"></div>
+  </div>
+
+  <div class="box">
+    <div class="box-h"><b>Connection</b></div>
+    <div class="set">
+      <div class="t"><b><i class="dot" id="online-dot"></i><span id="online" style="display:inline;margin:0;color:inherit;font-size:inherit"></span></b></div>
+    </div>
+    <div class="set">
+      <div class="t"><b>Ring around the window</b><span>A quiet ring and "No connection" while the internet can't be reached, a green one and "Back online" when it can again. To tell a connection that is gone from a site that is down, {{NAME}} asks the last site that answered whether it still does. Nothing else is contacted, and with this off nothing is asked.</span></div>
+      <button class="pill" id="preview" type="button">Show me</button>
+      <button class="sw" id="ring" role="switch" aria-label="Ring around the window"></button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="box-h"><b>Crash files</b></div>
+    <div class="set">
+      <div class="t"><b id="files"></b><span>When {{NAME}} or one of its parts crashes, a file about it is written on this computer. It is never sent anywhere. Someone fixing the fault can read it.</span></div>
+      <button class="pill" id="folder" type="button">Open folder</button>
+      <button class="pill" id="delete" type="button">Delete</button>
+    </div>
+  </div>
+
+  <p class="note">If {{NAME}} closes without warning (a crash, a power cut, the computer freezing), your windows, tabs, workspaces and containers come back by themselves the next time it opens. If that happens again within a minute and a half of opening, it opens without them and asks first, in case one of the tabs is the cause. A page that crashes takes only its own tab with it: reloading the tab brings it back.</p>
+</div>
+
+<script>
+const $ = (q) => document.querySelector(q);
+const send = (name, ...args) => chrome.send(name, args);
+function el(tag, props, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...kids.filter((x) => x != null));
+  return node;
+}
+
+let state = null;
+window.mastHealthState = () => state;
+
+const when = (ms) => new Date(ms).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
+const size = (bytes) => bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB';
+
+// One event as a title and a sentence.
+function words(ev, name) {
+  if (ev.kind === 'browser') {
+    const more = [];
+    if (typeof ev.free === 'number' && ev.free < 400) more.push('Memory was nearly full then (' + ev.free + ' MB free), which is the likely reason.');
+    else more.push('A crash, a power cut and the computer freezing all look the same from here.');
+    if (ev.restored === true) more.push('Your tabs were brought back.');
+    if (ev.restored === false) more.push('It was the second time in a row, so the tabs waited to be asked for.');
+    return [name + ' closed without warning', more.join(' ')];
+  }
+  const why = {
+    crashed: 'It crashed.',
+    memory: 'It ran out of memory.',
+    start: 'Its process could not start.',
+    integrity: 'Windows stopped it (a code integrity check).',
+  }[ev.why] || 'It stopped.';
+  if (ev.kind === 'page') return [ev.site ? 'A page on ' + ev.site + ' stopped' : 'A page stopped', why + ' Reloading the tab brings it back.'];
+  if (ev.kind === 'graphics') return ['The graphics process stopped', why + ' It starts again by itself. If this keeps happening, a newer graphics driver usually ends it.'];
+  return ['A helper stopped' + (ev.what ? ': ' + ev.what : ''), why + ' It starts again by itself.'];
+}
+
+function paint() {
+  const s = state;
+  $('#meta').textContent = s.name + ' ' + s.version;
+  let title = s.name + ' closed normally last time.';
+  let more = 'Nothing to bring back.';
+  if (s.afterCrash && s.restored) {
+    title = s.name + ' closed without warning last time.';
+    more = 'Your tabs were brought back by themselves.';
+  } else if (s.afterCrash && s.inARow > 1) {
+    title = s.name + ' closed without warning twice in a row.';
+    more = 'It opened without your tabs this time. The bar at the top of the window brings them back.';
+  } else if (s.afterCrash) {
+    title = s.name + ' closed without warning last time.';
+    more = 'The bar at the top of the window brings the tabs back.';
+  }
+  $('#last-title').textContent = title;
+  $('#last-more').textContent = more;
+
+  const list = $('#list');
+  list.replaceChildren();
+  const events = s.events || [];
+  $('#list-n').textContent = events.length ? String(events.length) : '';
+  $('#clear').disabled = !events.length;
+  if (!events.length) list.append(el('p', {class: 'empty', text: 'Nothing has ended badly.'}));
+  for (const ev of events) {
+    const [head, sentence] = words(ev, s.name);
+    list.append(el('div', {class: 'ev'},
+        el('div', {class: 'when', text: when(ev.at)}),
+        el('div', {class: 'what'}, el('b', {text: head}), el('span', {text: sentence}))));
+  }
+
+  $('#online').textContent = s.online ? 'The internet can be reached.' : 'The internet can\u2019t be reached.';
+  $('#online-dot').className = 'dot' + (s.online ? ' ok' : '');
+  $('#ring').className = 'sw' + (s.ring ? ' on' : '');
+  $('#ring').setAttribute('aria-checked', s.ring ? 'true' : 'false');
+  $('#preview').disabled = !s.ring || !s.online;
+
+  $('#files').textContent = s.files ? (s.files === 1 ? '1 crash file, ' : s.files + ' crash files, ') + size(s.fileBytes) : 'No crash files';
+  $('#delete').disabled = !s.files;
+}
+
+window.mastHealth = (next) => { state = next; paint(); };
+
+$('#clear').addEventListener('click', () => send('healthClear'));
+$('#ring').addEventListener('click', () => state && send('healthRing', !state.ring));
+$('#preview').addEventListener('click', () => send('healthPreview'));
+$('#folder').addEventListener('click', () => send('healthFolder'));
+$('#delete').addEventListener('click', () => send('healthDeleteFiles'));
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && send('healthGet'));
+send('healthGet');
+</script>
+</body>
+</html>

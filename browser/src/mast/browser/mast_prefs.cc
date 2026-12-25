@@ -25,6 +25,18 @@ void RegisterLocalStatePrefs(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(kSleepRestoredPref, true);
   registry->RegisterBooleanPref(kSleepSetUpPref, false);
   registry->RegisterIntegerPref(kSleepMaxAwakePref, 0);
+  registry->RegisterIntegerPref(kDownloadConnectionsPref,
+                                kDownloadConnectionsDefault);
+  registry->RegisterIntegerPref(kDownloadMaxActivePref,
+                                kDownloadMaxActiveDefault);
+  registry->RegisterIntegerPref(kDownloadSpeedLimitPref, 0);
+  registry->RegisterBooleanPref(kDownloadKeepAtExitPref, true);
+  registry->RegisterBooleanPref(kDownloadAutoResumePref, true);
+  registry->RegisterListPref(kHealthEventsPref);
+  registry->RegisterIntegerPref(kHealthUnsteadyStartsPref, 0);
+  registry->RegisterTimePref(kHealthAlivePref, base::Time());
+  registry->RegisterIntegerPref(kHealthAliveFreeMbPref, -1);
+  registry->RegisterBooleanPref(kConnectionRingPref, true);
 }
 
 void SetLocalStateDefaults(PrefRegistrySimple* registry) {
@@ -71,6 +83,9 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterBooleanPref(kSplitKeysPref, true);
   registry->RegisterListPref(kPutAwayPref);
   registry->RegisterBooleanPref(kPutAwayCopiesPref, false);
+  registry->RegisterDictionaryPref(kReadingCopiesPref);
+  registry->RegisterBooleanPref(kReadingKeepCopiesPref, true);
+  registry->RegisterListPref(kDownloadsHeldPref);
 }
 
 }  // namespace mast

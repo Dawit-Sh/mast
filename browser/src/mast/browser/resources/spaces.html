@@ -157,7 +157,7 @@
         </div>
       </div>
     </div>
-    <p class="note">To move a tab, right-click it and pick Move to workspace. A stack or a split view moves whole when all of its tabs are selected. Closing a workspace's window puts it away with its tabs; closing the last window quits Mast and keeps every workspace.</p>
+    <p class="note">To move a tab, right-click it and pick Move to workspace. A stack or a split view moves whole when all of its tabs are selected. Closing a workspace's window puts it away with its tabs; closing the last window quits {{NAME}} and keeps every workspace.</p>
   </section>
 
   <section id="containers" role="tabpanel" hidden>
@@ -264,14 +264,14 @@
         <li><span>Sites you let send notifications</span></li>
       </ul>
     </div>
-    <p class="note">A sleeping tab keeps its place, its name and its icon. Stacks, split views, containers and workspaces stay as they are. On a computer with 8 GB of memory or less, Mast starts on 15 minutes and with a limit of 10 tabs awake (5 with 4 GB or less): a loaded page takes about 100 MB.</p>
+    <p class="note">A sleeping tab keeps its place, its name and its icon. Stacks, split views, containers and workspaces stay as they are. On a computer with 8 GB of memory or less, {{NAME}} starts on 15 minutes and with a limit of 10 tabs awake (5 with 4 GB or less): a loaded page takes about 100 MB.</p>
   </section>
 
   <section id="away" role="tabpanel" hidden>
     <p class="lede">Put a window's tabs away and they become a list here. The tabs close, so their memory is free, and each one opens again from the list, in its container.</p>
     <div class="box">
       <div class="set">
-        <div class="t"><b id="aw-count"></b><span>Pinned tabs and Mast's own pages stay open. For one tab, right-click it and pick Put away.</span></div>
+        <div class="t"><b id="aw-count"></b><span>Pinned tabs and {{NAME}}'s own pages stay open. For one tab, right-click it and pick Put away.</span></div>
         <button class="pill" id="aw-put" type="button">Put this window's tabs away</button>
       </div>
       <div class="set">
@@ -305,7 +305,7 @@ let said = null;         // {id, text}: what was just cleared, for a few seconds
 const KEEPS = [
   ['keep', 'Keep', 'Kept', 'Sign-ins and site data stay until you delete the container.'],
   ['tabs', 'Until its tabs close', 'Until its tabs close', 'Held in memory, never written to disk. Forgotten a moment after its last tab closes.'],
-  ['quit', 'Until Mast closes', 'Until Mast closes', 'Held in memory, never written to disk. Gone when Mast closes.'],
+  ['quit', 'Until {{NAME}} closes', 'Until {{NAME}} closes', 'Held in memory, never written to disk. Gone when {{NAME}} closes.'],
 ];
 const keepsOf = (v) => KEEPS.find((k) => k[0] === v) || KEEPS[0];
 let drag = null;       // {kind, id}
@@ -422,7 +422,7 @@ function holds(item) {
   const list = sites[item.id];
   if (!list) box.append(el('div', {class: 'none', text: 'Looking\u2026'}));
   else if (!list.length) box.append(el('div', {class: 'none', text: 'None yet, so it is signed in nowhere.'}));
-  else box.append(el('div', {class: 'none', text: 'Its sign-ins are among these. Mast can tell the site, not the account\u2019s name. Click a site to open it here.'}));
+  else box.append(el('div', {class: 'none', text: 'Its sign-ins are among these. {{NAME}} can tell the site, not the account\u2019s name. Click a site to open it here.'}));
   for (const site of list || []) {
     box.append(el('div', {class: 'site', 'data-site': site},
         el('button', {class: 'tab', type: 'button', title: 'Open ' + site + ' in ' + item.name, onclick: () => send('containerOpenSite', item.id, site)},

@@ -23,6 +23,7 @@
 #include "components/infobars/core/infobar.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/web_contents.h"
+#include "mast/common/mast_product.h"
 #include "mast/common/mast_widevine_state.h"
 #include "third_party/widevine/cdm/buildflags.h"
 
@@ -67,12 +68,14 @@ class Bar : public ConfirmInfoBarDelegate {
   std::u16string GetMessageText() const override {
     switch (kind_) {
       case Kind::kAsk:
-        return u"This site plays protected audio or video, which needs "
-               u"Google Widevine. Mast can download it from Google.";
+        return std::u16string(u"This site plays protected audio or video, "
+                              u"which needs Google Widevine. ") +
+               kProductName16 + u" can download it from Google.";
       case Kind::kDownloading:
         return u"Downloading Widevine from Google…";
       case Kind::kReady:
-        return u"Widevine is ready. Restart Mast to play.";
+        return std::u16string(u"Widevine is ready. Restart ") +
+               kProductName16 + u" to play.";
       case Kind::kFailed:
         return u"Widevine couldn't be downloaded. Reload the page to try "
                u"again.";

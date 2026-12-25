@@ -25,7 +25,25 @@ diff -ruN a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.
 diff -ruN a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
 --- a/chrome/browser/ui/startup/infobar_utils.cc
 +++ b/chrome/browser/ui/startup/infobar_utils.cc
-@@ -253,7 +253,8 @@
+@@ -29,6 +29,7 @@
+ #include "chrome/browser/ui/startup/obsolete_system_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/oscryptasync_availability_infobar_delegate.h"
+ #include "chrome/browser/ui/startup/startup_browser_creator.h"
++#include "mast/browser/ui/mast_health.h"
+ #include "chrome/browser/ui/startup/startup_types.h"
+ #include "chrome/browser/ui/tabs/tab_strip_model.h"
+ #include "chrome/browser/ui/ui_features.h"
+@@ -215,7 +216,8 @@
+ 
+   // Web apps should not display the session restore bubble (crbug.com/40800614)
+   const bool should_display_bubble =
+-      !is_web_app && HasPendingUncleanExit(browser->GetProfile());
++      !is_web_app && HasPendingUncleanExit(browser->GetProfile()) &&
++      !mast::ShowCrashNote(browser);
+   base::UmaHistogramBoolean("Startup.CrashBubbleShown", should_display_bubble);
+   if (should_display_bubble) {
+     ShowSessionCrashedBubbleIfNotOffTheRecordProfile(
+@@ -253,7 +255,8 @@
    infobars::ContentInfoBarManager* infobar_manager =
        infobars::ContentInfoBarManager::FromWebContents(web_contents);
  
@@ -55,7 +73,7 @@ diff -ruN a/ui/webui/resources/cr_elements/icons.html.ts b/ui/webui/resources/cr
        </g>
        <g id="chrome-product">
 -        <path d="M9.45 14.574c.698.7 1.55 1.051 2.55 1.051 1 0 1.852-.352 2.55-1.05.7-.7 1.052-1.552 1.052-2.552s-.352-1.847-1.051-2.546C13.85 8.773 13 8.426 12 8.426c-1 0-1.852.347-2.55 1.05-.7.7-1.052 1.547-1.052 2.547 0 1 .352 1.852 1.051 2.551ZM12 17.426c.184 0 .371-.004.563-.012.19-.012.378-.039.562-.09l-2.45 4.2c-2.402-.266-4.378-1.31-5.937-3.126-1.558-1.816-2.34-3.941-2.34-6.375 0-.714.082-1.418.239-2.109.16-.691.398-1.371.715-2.039l4 6.852A4.988 4.988 0 0 0 9.3 16.71a5.346 5.346 0 0 0 2.699.715Zm0-10.801a5.114 5.114 0 0 0-3.164 1.05 5.499 5.499 0 0 0-1.938 2.7L4.45 6.125a8.93 8.93 0 0 1 3.313-2.738A9.61 9.61 0 0 1 12 2.426c1.582 0 3.074.375 4.477 1.125a9.739 9.739 0 0 1 3.449 3.074Zm8.898 1.8c.25.583.43 1.177.54 1.774.109.602.164 1.211.164 1.824 0 2.586-.836 4.754-2.5 6.516-1.668 1.758-3.793 2.777-6.375 3.063l3.921-6.875c.235-.418.418-.852.551-1.301a5.058 5.058 0 0 0-.176-3.324A5.943 5.943 0 0 0 16 8.426Zm0 0"></path>
-+        <path d="M10 7.25V21.25H2.6Q3.4 12.75 10 7.25ZM13 2.75V21.25H21.4Q20.7 9.75 13 2.75Z"></path>
++        <path d="M8.4 4H15.6A.9 .9 0 0 1 16.5 4.9V7.1A.9 .9 0 0 1 15.6 8H8.4A.9 .9 0 0 1 7.5 7.1V4.9A.9 .9 0 0 1 8.4 4ZM5.4 9.5H18.6A.9 .9 0 0 1 19.5 10.4V12.6A.9 .9 0 0 1 18.6 13.5H5.4A.9 .9 0 0 1 4.5 12.6V10.4A.9 .9 0 0 1 5.4 9.5ZM2 15H22L20.25 19.4Q19.8 20.5 18.6 20.5H5.4Q4.2 20.5 3.75 19.4Z"></path>
        </g>
        <g id="close">
          <path d="m12 13.273-4.102 4.102a.816.816 0 0 1-.625.262.91.91 0 0 1-.625-.285.879.879 0 0 1 0-1.278L10.727 12 6.625 7.898a.83.83 0 0 1-.262-.636.914.914 0 0 1 .285-.637.879.879 0 0 1 1.278 0L12 10.727l4.102-4.102a.87.87 0 0 1 .636-.273.87.87 0 0 1 .637.273.87.87 0 0 1 .273.637.87.87 0 0 1-.273.636L13.273 12l4.102 4.102c.184.183.273.39.273.625 0 .23-.09.441-.273.625a.87.87 0 0 1-.637.273.87.87 0 0 1-.636-.273Zm0 0"></path>
@@ -67,7 +85,7 @@ diff -ruN a/ui/webui/resources/cr_elements/icons.html.ts b/ui/webui/resources/cr
 -        <path d="M336-479q0 60 42 102t102 42q60 0 102-42t42-102q0-60-42-102t-102-42q-60 0-102 42t-42 102Zm144 216q11 0 22.5-.5T525-267L427-99q-144-16-237.5-125T96-479q0-43 9.5-84.5T134-645l160 274q28 51 78 79.5T480-263Zm0-432q-71 0-126.5 42T276-545l-98-170q53-71 132.5-109.5T480-863q95 0 179 45t138 123H480Zm356 72q15 35 21.5 71t6.5 73q0 155-100 260.5T509-96l157-275q14-25 22-52t8-56q0-40-15-77t-41-67h196Z">
 -        </path>
 +      <g id="chrome-product" viewBox="0 0 24 24">
-+        <path d="M10 7.25V21.25H2.6Q3.4 12.75 10 7.25ZM13 2.75V21.25H21.4Q20.7 9.75 13 2.75Z"></path>
++        <path d="M8.4 4H15.6A.9 .9 0 0 1 16.5 4.9V7.1A.9 .9 0 0 1 15.6 8H8.4A.9 .9 0 0 1 7.5 7.1V4.9A.9 .9 0 0 1 8.4 4ZM5.4 9.5H18.6A.9 .9 0 0 1 19.5 10.4V12.6A.9 .9 0 0 1 18.6 13.5H5.4A.9 .9 0 0 1 4.5 12.6V10.4A.9 .9 0 0 1 5.4 9.5ZM2 15H22L20.25 19.4Q19.8 20.5 18.6 20.5H5.4Q4.2 20.5 3.75 19.4Z"></path>
        </g>
        <g id="close">
          <path

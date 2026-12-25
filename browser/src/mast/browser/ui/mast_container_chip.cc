@@ -13,6 +13,7 @@
 #include "components/prefs/pref_service.h"
 #include "mast/browser/containers/mast_containers.h"
 #include "mast/browser/ui/mast_container_ui.h"
+#include "mast/common/mast_product.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/gfx/text_elider.h"
@@ -83,7 +84,8 @@ void MastContainerChip::Refresh() {
   if (container->keeps == ContainerKeeps::kUntilTabsClose) {
     tip += u"\nTemporary: forgets when its last tab closes";
   } else if (container->keeps == ContainerKeeps::kUntilQuit) {
-    tip += u"\nTemporary: forgets when Mast closes";
+    tip += std::u16string(u"\nTemporary: forgets when ") + kProductName16 +
+           u" closes";
   }
   SetTooltipText(tip);
   color_ = ContainerSkColor(container->color);

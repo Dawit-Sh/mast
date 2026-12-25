@@ -54,6 +54,14 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/mast_theme.h"
 #include "mast/browser/mast_wallpapers.h"
+#include "mast/browser/webui/mast_downloads_handler.h"
+#include "mast/browser/webui/mast_health_handler.h"
+#include "mast/browser/webui/mast_history_handler.h"
+#include "mast/browser/webui/mast_bookmarks_handler.h"
+#include "mast/browser/webui/mast_rss_handler.h"
+#include "mast/browser/webui/mast_notes_handler.h"
+#include "mast/browser/webui/mast_reading_handler.h"
+#include "mast/browser/webui/mast_palette_handler.h"
 #include "mast/browser/webui/mast_spaces_handler.h"
 #include "mast/common/mast_features.h"
 #include "mast/common/mast_tab_bar_state.h"
@@ -854,7 +862,7 @@ std::unique_ptr<content::WebUIController> MastUIConfig::CreateWebUIController(
 
 MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
     : content::WebUIController(web_ui) {
-  const bool as_new_tab = host != kMastHost;
+  const bool as_new_tab = host != kMastHost && host != kOldPagesHost;
   Profile* profile = Profile::FromWebUI(web_ui);
   // Site icons for the desktop: chrome://favicon2, local favicon database
   // only (the page never asks for Google's server fallback).
@@ -875,7 +883,10 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
       base::BindRepeating([](const std::string& request) {
         const std::string path = PagePath(request);
         return path.empty() || path == "index.html" || path == "welcome" ||
-               path == "spaces" ||
+               path == "spaces" || path == "downloads" ||
+               path == "health" || path == "palette" ||
+               path == "history" || path == "notes" || path == "reading" ||
+               path == "bookmarks" || path == "feeds" ||
                base::StartsWith(path, "wallpaper-") ||
                base::StartsWith(path, "preset-");
       }),
@@ -927,6 +938,62 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
                       SpacesPageHtml()));
               return;
             }
+            // Downloads (chrome://mast/downloads).
+            if (path == "downloads") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      DownloadsPageHtml()));
+              return;
+            }
+            // Health (chrome://deck/health).
+            if (path == "health") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      HealthPageHtml()));
+              return;
+            }
+            // History (chrome://deck/history, Ctrl+H).
+            if (path == "history") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      HistoryPageHtml()));
+              return;
+            }
+            // The reading list (chrome://deck/reading).
+            if (path == "reading") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      ReadingPageHtml()));
+              return;
+            }
+            // Bookmarks (chrome://deck/bookmarks).
+            if (path == "bookmarks") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      BookmarksPageHtml()));
+              return;
+            }
+            // Feeds (chrome://deck/feeds).
+            if (path == "feeds") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      FeedsPageHtml()));
+              return;
+            }
+            // Notes (chrome://deck/notes).
+            if (path == "notes") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      NotesPageHtml()));
+              return;
+            }
+            // The command palette's box (Ctrl+E).
+            if (path == "palette") {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      PalettePageHtml()));
+              return;
+            }
             // New tabs open the desktop; chrome://mast is the full blocklist.
             std::move(callback).Run(base::MakeRefCounted<base::RefCountedString>(
                 as_new_tab ? DesktopPageHtml(std::max(
@@ -938,8 +1005,17 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
           as_new_tab, base::Unretained(profile->GetPrefs()),
           WallpaperPath(profile)));
   web_ui->AddMessageHandler(std::make_unique<MastHandler>(profile));
+  // On the new tab page too: its search button opens the palette.
+  web_ui->AddMessageHandler(std::make_unique<MastPaletteHandler>());
   if (!as_new_tab) {
     web_ui->AddMessageHandler(std::make_unique<MastSpacesHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastDownloadsHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastHealthHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastHistoryHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastNotesHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastReadingHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastBookmarksHandler>());
+    web_ui->AddMessageHandler(std::make_unique<MastRssHandler>());
   }
 }
 

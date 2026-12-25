@@ -35,6 +35,7 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/ui/mast_container_ui.h"
 #include "mast/browser/ui/mast_workspaces.h"
+#include "mast/common/mast_product.h"
 #include "net/base/filename_util.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
@@ -57,7 +58,8 @@ bool IsEmptyTab(const GURL& url) {
   return url.is_empty() || url.IsAboutBlank() ||
          url == GURL(chrome::kChromeUINewTabURL) ||
          url == GURL(chrome::kChromeUINewTabPageURL) ||
-         url == GURL("chrome://mast/start");
+         url == GURL(std::string(kPagesUrl) + "start") ||
+         url == GURL(std::string(kOldPagesUrl) + "start");
 }
 
 base::FilePath CopiesFolder(Profile* profile) {

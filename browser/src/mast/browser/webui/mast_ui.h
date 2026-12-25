@@ -8,12 +8,15 @@
 
 #include "content/public/browser/web_ui_controller.h"
 #include "content/public/browser/webui_config.h"
+#include "mast/common/mast_product.h"
 
 namespace mast {
 
-inline constexpr char kMastHost[] = "mast";
+// The host of the browser's own pages (chrome://deck/...). The pages also
+// answer at the host they had before (kOldPagesHost), so old addresses open.
+inline constexpr char kMastHost[] = MAST_PAGES_HOST;
 
-// chrome://mast — the blocklist: pick categories or sites, choose how long, block.
+// chrome://deck: the blocklist: pick categories or sites, choose how long, block.
 // Also serves the new tab page (chrome://new-tab-page[-third-party]).
 class MastUI : public content::WebUIController {
  public:

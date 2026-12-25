@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Commands</title>
+{{ICON}}
+<style>{{STYLE}}
+/* chrome://deck/palette: the command palette's box (mast/browser/ui/
+   mast_command_palette.h shows it over the window, Ctrl+E). One field, one
+   list. Everything is reachable from the keyboard; the mouse works too. */
+html, body { height: 100%; overflow: hidden; background: var(--field); }
+body { display: flex; flex-direction: column; user-select: none; }
+.top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.top svg { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+#q { flex: 1; min-width: 0; height: 26px; padding: 0; border: 0; outline: 0; background: none;
+  font-size: 16px; color: var(--text); }
+#q::placeholder { color: var(--text-3); }
+.chips { display: flex; gap: 2px; padding: 0 10px 9px; border-bottom: 1px solid rgb(255 255 255 / .07); overflow: hidden; }
+.chips button { flex: none; height: 24px; padding: 0 9px; border: 0; border-radius: 999px; background: none;
+  color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.chips button:hover { color: var(--text); }
+.chips button[aria-selected="true"] { background: var(--pressed); color: var(--text); }
+.chips button i { margin-left: 5px; font-style: normal; color: var(--text-3); }
+#list { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 6px 6px; scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / .16) transparent; }
+.h { padding: 9px 10px 4px; color: var(--text-3); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.r { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px 0 10px; border-radius: 8px; }
+.r.on { background: var(--pressed); }
+.r .i { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+  border-radius: 3px; color: var(--text-3); font-size: 12px; line-height: 1; }
+.r img.i { object-fit: contain; }
+.r .i.dot::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--text-3)); }
+.r .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r .t small { margin-left: 8px; color: var(--text-3); font-size: 12px; }
+.r.asleep .t { color: var(--text-2); }
+.r .b { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 150px; height: 20px; padding: 0 7px;
+  border-radius: 999px; background: rgb(255 255 255 / .06); color: var(--text-2); font-size: 11px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r .b.plain { padding: 0; background: none; color: var(--text-3); }
+.r .b .d { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.r .b .d.ring { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
+.r kbd { flex: none; font: inherit; font-size: 11px; color: var(--text-3); }
+.r .x { flex: none; display: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none;
+  color: var(--text-2); font-size: 15px; line-height: 1; }
+.r.on .x, .r:hover .x { display: block; }
+.r .x:hover { background: rgb(255 255 255 / .1); color: var(--text); }
+.none { padding: 28px 12px; color: var(--text-3); text-align: center; }
+.foot { display: flex; align-items: center; gap: 14px; height: 30px; padding: 0 14px;
+  border-top: 1px solid rgb(255 255 255 / .07); color: var(--text-3); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.foot b { font-weight: 500; color: var(--text-2); }
+.foot .n { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="top">
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.6 10.6 14 14"/></svg>
+  <input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="list" aria-autocomplete="list"
+      aria-label="Search tabs, workspaces and commands" placeholder="Search tabs, workspaces and commands"
+      autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+</div>
+<div class="chips" id="chips" role="tablist" aria-label="What to list"></div>
+<div id="list" role="listbox" aria-label="Results"></div>
+<div class="foot">
+  <span><b>↑↓</b> move</span><span><b>Enter</b> open</span><span><b>Tab</b> next list</span>
+  <span id="hint-close"><b>Shift+Del</b> close tab</span><span><b>Esc</b> close</span>
+  <span class="n" id="count" role="status" aria-live="polite"></span>
+</div>
+
+<script>
+'use strict';
+const q = document.getElementById('q');
+const list = document.getElementById('list');
+const chips = document.getElementById('chips');
+const count = document.getElementById('count');
+
+// What can be listed. "all" shows a few of each; the others show one kind in full.
+const FILTERS = [
+  ['all', 'All'], ['tabs', 'Tabs'], ['asleep', 'Asleep'], ['workspaces', 'Workspaces'],
+  ['commands', 'Commands'], ['closed', 'Closed'], ['bookmarks', 'Bookmarks'], ['history', 'History'],
+];
+// How many rows a kind gets under "All": [with nothing typed, with something typed].
+const FEW = { tabs: [7, 8], workspaces: [6, 4], commands: [7, 6], closed: [4, 4], bookmarks: [0, 5], history: [0, 5] };
+const MOST = 80;
+
+let state = null;                       // what the backend sent
+let found = { bookmarks: [], history: [] };
+let filter = 'all';
+let rows = [];                          // the rows on screen, in order
+let active = 0;
+let asked = 0;                          // the number of the last search sent
+let searchTimer = 0;
+const closing = new Set();              // tabs asked to close, until the backend agrees
+
+const fold = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const host = (url) => { try { const u = new URL(url); return u.protocol.startsWith('http') ? u.host.replace(/^www\./, '') : u.protocol + '//' + u.host; } catch { return ''; } };
+const icon = (url) => 'chrome://favicon2/?size=16&scaleFactor=2x&showFallbackMonogram=&pageUrl=' + encodeURIComponent(url);
+const initials = (label) => fold(label).split(/[^a-z0-9]+/).filter(Boolean).map((w) => w[0]).join('');
+
+// How well `words` (all of them) are found: in `text` counts most, at its start or at the
+// start of a word more; in `more` (the address, other words for it) a little. -1: not all found.
+function score(words, text, more) {
+  let total = 0;
+  for (const w of words) {
+    const at = text.indexOf(w);
+    if (at === 0) total += 30;
+    else if (at > 0) total += /[^a-z0-9]/.test(text[at - 1]) ? 20 : 10;
+    else if (more && more.includes(w)) total += 4;
+    else return -1;
+  }
+  return total;
+}
+
+// A page is known by its title and by its site: "git" finds a tab on github.com as well
+// as one called "Git basics". The better of the two counts.
+function named(words, title, url, more) {
+  const all = fold(url + ' ' + more);
+  return Math.max(score(words, fold(title), all), score(words, fold(host(url)), fold(title) + ' ' + all));
+}
+
+function workspaceName(id) {
+  const w = state.workspaces.find((x) => x.id === id);
+  return w ? w.name : '';
+}
+
+// The rows of one kind that match, best first. Each: {kind, id, title, sub, s, ...}.
+function matches(kind, words) {
+  const typed = words.length > 0;
+  const keep = (items) => (typed ? items.filter((r) => r.s >= 0).sort((a, b) => b.s - a.s) : items);
+  if (kind === 'tabs' || kind === 'asleep') {
+    return keep(state.tabs.filter((t) => !closing.has(t.id) && (kind === 'tabs' || t.asleep)).map((t) => ({
+      kind: 'tab', id: t.id, title: t.title || t.url, sub: host(t.url), url: t.url, tab: t,
+      s: typed ? named(words, t.title, t.url, (t.container || '') + ' ' + workspaceName(t.workspace) + (t.asleep ? ' asleep' : '')) : 0,
+    })));
+  }
+  if (kind === 'workspaces') {
+    return keep(state.workspaces.map((w) => ({
+      kind: 'workspace', id: w.id, title: (w.icon ? w.icon + ' ' : '') + w.name, color: w.color, front: w.front,
+      sub: w.tabs === 1 ? '1 tab' : w.tabs + ' tabs', s: typed ? score(words, fold(w.name), 'workspace') : 0,
+    })));
+  }
+  if (kind === 'commands') {
+    return keep(state.commands.map((c) => {
+      let s = typed ? score(words, fold(c.label), fold(c.words + ' ' + c.keys)) : 0;
+      // "npw" finds New private window.
+      if (typed && words.length === 1 && words[0].length > 1 && initials(c.label).startsWith(words[0])) s = Math.max(s, 18);
+      return { kind: 'command', id: c.id, title: c.label, keys: c.keys, color: c.color, s };
+    }));
+  }
+  if (kind === 'closed') {
+    return keep(state.closed.map((c) => ({
+      kind: 'closed', id: c.id, title: c.title || c.url, url: c.url,
+      sub: c.what ? `${c.what === 'window' ? 'window' : c.what === 'stack' ? 'stack' : 'split view'} of ${c.count} tabs` : host(c.url),
+      s: typed ? named(words, c.title, c.url, '') : 0,
+    })));
+  }
+  // Bookmarks and history are searched by the backend, which finds more than the words here
+  // do: all it sends is listed, in its order, the ones the words fit first. They score a
+  // little under an open tab with the same name (what is open comes first), and the least
+  // they get (3) is under the least any other match scores.
+  return (found[kind] || []).map((b) => ({
+    kind: kind === 'bookmarks' ? 'bookmark' : 'visited', id: b.url, title: b.title || b.url, url: b.url, sub: host(b.url),
+    s: Math.max(3, named(words, b.title || '', b.url, '') - 5),
+  })).sort((a, b) => b.s - a.s);
+}
+
+const HEAD = { tabs: 'Open tabs', asleep: 'Asleep', workspaces: 'Workspaces', commands: 'Commands',
+  closed: 'Closed lately', bookmarks: 'Bookmarks', history: 'History' };
+
+function build() {
+  if (!state) return;
+  let text = q.value.trim();
+  // A sign in front picks a list, as in other palettes: > commands, @ tabs, # workspaces.
+  const sign = { '>': 'commands', '@': 'tabs', '#': 'workspaces' }[text[0]];
+  let shown = filter;
+  if (sign) { shown = sign; text = text.slice(1).trim(); }
+  const words = fold(text).split(/\s+/).filter(Boolean);
+  const typed = words.length > 0;
+
+  const sections = [];
+  const kinds = shown === 'all' ? ['tabs', 'workspaces', 'commands', 'closed', 'bookmarks', 'history'] : [shown];
+  for (const kind of kinds) {
+    const all = matches(kind, words);
+    const most = shown === 'all' ? FEW[kind][typed ? 1 : 0] : MOST;
+    if (all.length && most) sections.push({ kind, rows: all.slice(0, most), total: all.length, best: all[0].s });
+  }
+  // With something typed, the list whose best row fits best comes first: typing "set"
+  // should offer Settings before a tab that merely has "set" in its address.
+  if (typed && shown === 'all') sections.sort((a, b) => b.best - a.best);
+
+  rows = [];
+  list.textContent = '';
+  for (const section of sections) {
+    if (shown === 'all') {
+      const h = document.createElement('div');
+      h.className = 'h';
+      h.textContent = HEAD[section.kind] + (section.total > section.rows.length ? `  ·  ${section.rows.length} of ${section.total}` : '');
+      list.append(h);
+    }
+    for (const row of section.rows) { rows.push(row); list.append(draw(row, rows.length - 1)); }
+  }
+  if (typed && (shown === 'all' || shown === 'bookmarks' || shown === 'history')) {
+    const row = { kind: 'go', id: text, title: text, sub: 'Search the web, or go there', s: 0 };
+    rows.push(row);
+    list.append(draw(row, rows.length - 1));
+  }
+  if (!rows.length) {
+    const none = document.createElement('div');
+    none.className = 'none';
+    none.textContent = shown === 'asleep' ? 'No tab is asleep.' : shown === 'closed' ? 'Nothing was closed lately.'
+        : (shown === 'bookmarks' || shown === 'history') && !typed ? 'Type to search.' : 'Nothing found.';
+    list.append(none);
+  }
+  active = Math.min(active, Math.max(0, rows.length - 1));
+  mark(false);
+  count.textContent = rows.length === 1 ? '1 result' : rows.length + ' results';
+  document.getElementById('hint-close').style.display = rows.some((r) => r.kind === 'tab') ? '' : 'none';
+  drawChips(sign ? sign : filter);
+}
+
+function badge(text, cls, color, ring) {
+  const b = document.createElement('span');
+  b.className = 'b' + (cls ? ' ' + cls : '');
+  if (color) {
+    const d = document.createElement('span');
+    d.className = 'd' + (ring ? ' ring' : '');
+    d.style.setProperty('--c', color);
+    b.append(d);
+  }
+  b.append(text);
+  return b;
+}
+
+function draw(row, n) {
+  const el = document.createElement('div');
+  el.className = 'r' + (row.tab && row.tab.asleep ? ' asleep' : '');
+  el.id = 'r' + n;
+  el.setAttribute('role', 'option');
+  el.dataset.n = n;
+
+  let mark;
+  if (row.url && row.kind !== 'go') {
+    mark = document.createElement('img');
+    mark.src = icon(row.url);
+    mark.alt = '';
+  } else {
+    mark = document.createElement('span');
+    if (row.color) { mark.classList.add('dot'); mark.style.setProperty('--c', row.color); }
+    else mark.textContent = row.kind === 'go' ? '↗' : row.kind === 'workspace' ? '▦' : '›';
+  }
+  mark.classList.add('i');
+  el.append(mark);
+
+  const t = document.createElement('span');
+  t.className = 't';
+  t.textContent = row.title;
+  if (row.sub) { const s = document.createElement('small'); s.textContent = row.sub; t.append(s); }
+  el.append(t);
+
+  const said = [row.title];
+  if (row.tab) {
+    const tab = row.tab;
+    if (tab.playing) { el.append(badge('playing', 'plain')); said.push('playing sound'); }
+    if (tab.asleep) { el.append(badge('asleep', 'plain')); said.push('asleep'); }
+    if (tab.container) { el.append(badge(tab.container, '', tab.color, tab.temporary)); said.push('container ' + tab.container); }
+    if (tab.workspace && tab.workspace !== state.workspace) { el.append(badge(workspaceName(tab.workspace))); said.push('workspace ' + workspaceName(tab.workspace)); }
+    else if (!tab.here && !tab.workspace) { el.append(badge('other window', 'plain')); said.push('in another window'); }
+    if (tab.active) { el.append(badge('this tab', 'plain')); said.push('the tab in front'); }
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.type = 'button';
+    x.tabIndex = -1;
+    x.title = 'Close this tab (Shift+Delete)';
+    x.setAttribute('aria-label', 'Close this tab');
+    x.textContent = '×';
+    x.dataset.close = n;
+    el.append(x);
+  } else if (row.kind === 'workspace' && row.front) {
+    el.append(badge('in front', 'plain'));
+    said.push('in front');
+  } else if (row.keys) {
+    const k = document.createElement('kbd');
+    k.textContent = row.keys;
+    el.append(k);
+    said.push(row.keys);
+  } else if (row.kind === 'closed') {
+    el.append(badge('reopen', 'plain'));
+  } else if (row.kind === 'bookmark') {
+    el.append(badge('bookmark', 'plain'));
+  } else if (row.kind === 'visited') {
+    el.append(badge('history', 'plain'));
+  }
+  if (row.sub) said.push(row.sub);
+  el.setAttribute('aria-label', said.join(', '));
+  return el;
+}
+
+function drawChips(on) {
+  if (!chips.childElementCount) {
+    for (const [id, label] of FILTERS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.tabIndex = -1;
+      b.setAttribute('role', 'tab');
+      b.dataset.filter = id;
+      b.textContent = label;
+      b.append(document.createElement('i'));
+      chips.append(b);
+    }
+  }
+  const n = { tabs: state.tabs.length - closing.size, asleep: state.tabs.filter((t) => t.asleep).length,
+    workspaces: state.workspaces.length, closed: state.closed.length };
+  for (const b of chips.children) {
+    const id = b.dataset.filter;
+    b.setAttribute('aria-selected', String(id === on));
+    b.lastChild.textContent = id in n ? n[id] : '';
+    // Nothing to show there, nothing to pick.
+    b.hidden = (id === 'workspaces' || id === 'asleep') && !n[id];
+  }
+}
+
+// Shows which row Enter would run. `scroll`: bring it into view (the keyboard moved it).
+function mark(scroll) {
+  for (const el of list.querySelectorAll('.r.on')) { el.classList.remove('on'); el.removeAttribute('aria-selected'); }
+  const el = document.getElementById('r' + active);
+  if (el) {
+    el.classList.add('on');
+    el.setAttribute('aria-selected', 'true');
+    q.setAttribute('aria-activedescendant', el.id);
+    if (scroll) el.scrollIntoView({ block: 'nearest' });
+    else if (active === 0) list.scrollTop = 0;
+  } else {
+    q.removeAttribute('aria-activedescendant');
+  }
+}
+
+function run(row, here) {
+  if (!row) return;
+  if (row.kind === 'tab') chrome.send('paletteRun', ['tab', row.id]);
+  else if (row.kind === 'workspace') chrome.send('paletteRun', ['workspace', row.id]);
+  else if (row.kind === 'closed') chrome.send('paletteRun', ['closed', row.id]);
+  else if (row.kind === 'command') chrome.send('paletteRun', ['command', row.id]);
+  else if (row.kind === 'go') chrome.send('paletteRun', ['go', row.id]);
+  else chrome.send('paletteRun', ['open', row.url, !!here]);
+}
+
+function closeTab(row) {
+  if (!row || row.kind !== 'tab') return;
+  closing.add(row.id);
+  chrome.send('paletteRun', ['tab-close', row.id]);
+  build();
+  // The tab goes a moment after it was asked to: ask for the list again then.
+  setTimeout(() => chrome.send('paletteGet', []), 350);
+}
+
+function setFilter(id) {
+  filter = id;
+  active = 0;
+  if (/^[>@#]/.test(q.value)) q.value = q.value.slice(1).trimStart();
+  search();
+  build();
+}
+
+function search() {
+  clearTimeout(searchTimer);
+  const text = q.value.trim().replace(/^[>@#]/, '').trim();
+  const wanted = filter === 'all' || filter === 'bookmarks' || filter === 'history';
+  if (!wanted || text.length < 2 || /^[>@#]/.test(q.value.trim())) {
+    asked++;
+    if (found.bookmarks.length || found.history.length) found = { bookmarks: [], history: [] };
+    return;
+  }
+  const n = ++asked;
+  searchTimer = setTimeout(() => chrome.send('paletteSearch', [text, n]), 90);
+}
+
+q.addEventListener('input', () => { active = 0; search(); build(); });
+
+document.addEventListener('keydown', (e) => {
+  const last = rows.length - 1;
+  if (e.key === 'ArrowDown') { active = active >= last ? 0 : active + 1; mark(true); }
+  else if (e.key === 'ArrowUp') { active = active <= 0 ? last : active - 1; mark(true); }
+  else if (e.key === 'PageDown') { active = Math.min(last, active + 8); mark(true); }
+  else if (e.key === 'PageUp') { active = Math.max(0, active - 8); mark(true); }
+  else if (e.key === 'Home' && e.ctrlKey) { active = 0; mark(true); }
+  else if (e.key === 'End' && e.ctrlKey) { active = Math.max(0, last); mark(true); }
+  else if (e.key === 'Enter') run(rows[active], e.altKey);
+  else if (e.key === 'Delete' && e.shiftKey) closeTab(rows[active]);
+  else if (e.key === 'Escape' || e.key === 'F2' || (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'e')) chrome.send('paletteClose', []);
+  else if (e.key === 'Tab') {
+    const ids = FILTERS.map((f) => f[0]).filter((id) => { const b = chips.querySelector(`[data-filter="${id}"]`); return !b || !b.hidden; });
+    const at = ids.indexOf(filter);
+    setFilter(ids[(at + (e.shiftKey ? ids.length - 1 : 1)) % ids.length]);
+  } else return;
+  e.preventDefault();
+});
+
+// The mouse: moving over a row picks it, a click runs it. The field keeps the keyboard.
+list.addEventListener('mousedown', (e) => e.preventDefault());
+list.addEventListener('mousemove', (e) => {
+  const el = e.target.closest('.r');
+  if (el && +el.dataset.n !== active) { active = +el.dataset.n; mark(false); }
+});
+list.addEventListener('click', (e) => {
+  if (e.target.dataset.close !== undefined) { closeTab(rows[+e.target.dataset.close]); return; }
+  const el = e.target.closest('.r');
+  if (el) run(rows[+el.dataset.n], e.altKey);
+});
+chips.addEventListener('mousedown', (e) => e.preventDefault());
+chips.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) setFilter(b.dataset.filter);
+});
+
+// Shown again after being put away: start over, with the tabs as they are now.
+function fresh() {
+  q.value = '';
+  filter = 'all';
+  active = 0;
+  asked++;
+  found = { bookmarks: [], history: [] };
+  closing.clear();
+  chrome.send('paletteGet', []);
+  q.focus();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
+window.addEventListener('focus', () => q.focus());
+
+window.mastPalette = (s) => {
+  state = s;
+  for (const id of [...closing]) if (!s.tabs.some((t) => t.id === id)) closing.delete(id);
+  build();
+};
+window.mastPaletteFound = (n, data) => {
+  if (n !== asked) return;      // an answer to something typed over since
+  found = data;
+  build();
+};
+// For tests: what the box shows.
+window.mastPaletteState = () => ({
+  ready: !!state, query: q.value, filter, active,
+  rows: rows.map((r) => ({ kind: r.kind, id: r.id, title: r.title, sub: r.sub || '', asleep: !!(r.tab && r.tab.asleep),
+    workspace: r.tab ? r.tab.workspace : '', container: r.tab ? r.tab.container || '' : '' })),
+  tabs: state ? state.tabs.length : 0, workspaces: state ? state.workspaces.length : 0,
+  commands: state ? state.commands.length : 0, closed: state ? state.closed.length : 0,
+  found: { bookmarks: found.bookmarks.length, history: found.history.length },
+});
+window.mastPaletteType = (text) => { q.value = text; q.dispatchEvent(new Event('input')); };
+window.mastPaletteRun = (n, here) => run(rows[n], here);
+
+fresh();
+</script>
+</body>
+</html>

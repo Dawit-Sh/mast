@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reading list</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/reading: pages to read later, each with the copy kept of it
+   (mast/browser/ui/mast_reading.h). A page is two lines: its title and what
+   can be done with it, then where it is from, when it was added and whether
+   a copy is kept. */
+.lb .rd { padding: 8px 6px 9px 12px; border-radius: 6px; }
+.lb .rd + .rd { margin-top: 1px; }
+.lb .rd:hover, .lb .rd:focus-within { background: var(--pressed); }
+.lb .rd .top { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.lb .rd .fav { flex: none; width: 16px; height: 16px; margin-right: 4px; border-radius: 3px; }
+.lb .rd .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.lb .rd .name:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lb .rd.read .name { color: var(--text-2); font-weight: 500; }
+.lb .rd .sub { margin: 0 0 0 26px; color: var(--text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .rd .sub b { color: var(--text-2); font-weight: 500; }
+.lb .rd .acts { display: flex; flex: none; gap: 6px; }
+.lb .rd .pill { height: 26px; padding: 0 10px; font-size: 12px; }
+.lb .box + .box { margin-top: 16px; }
+.lb .add + .note { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="lb">
+  <header>
+    <nav class="tabs" aria-label="Library"><a href="bookmarks">Bookmarks</a><a href="history">History</a><a class="on" href="reading">Reading list</a><a href="notes">Notes</a><a href="feeds">Feeds</a><a href="downloads">Downloads</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <form class="add" id="add-form">
+    <input id="add" placeholder="Paste a link to read it later" autocomplete="off" spellcheck="false" aria-label="A link to read later">
+    <button class="pill" type="submit">Add</button>
+  </form>
+  <p class="note" id="add-note" role="status" aria-live="polite" hidden></p>
+
+  <div id="private" class="box" hidden><div class="empty">The reading list is not kept in a private window.</div></div>
+
+  <div id="lists">
+    <div class="box">
+      <div class="box-h"><b>To read</b><span class="n" id="unread-n"></span></div>
+      <div id="unread"></div>
+    </div>
+    <div class="box" id="read-box" hidden>
+      <div class="box-h"><b>Read</b><span class="n" id="read-n"></span></div>
+      <div id="read"></div>
+    </div>
+    <div class="box">
+      <div class="set">
+        <div class="t"><b>Keep a copy of each page</b>
+          <span>The page as it was when you added it, kept on this computer, so it can still be read if the site takes it down or there is no connection. <span id="bytes"></span></span></div>
+        <button class="sw" id="keep" type="button" role="switch" aria-checked="false" aria-label="Keep a copy of each page"></button>
+      </div>
+    </div>
+  </div>
+  <p class="note">To add the page you are on: the command palette (Ctrl+E), "Add this page to the reading list", or "Add tab to reading list" on the tab's menu. The copy is taken from the open tab once it has loaded.
+    No copy is taken of a blocked site or of a tab in a temporary container, and the copy of a site blocked since then shows the block page.</p>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...kids);
+  return node;
+};
+let state = null;
+let pending = new Set();   // addresses whose copy was asked for and has not arrived
+
+const size = (bytes) => bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+const when = (ms) => {
+  const d = new Date(ms);
+  const today = new Date();
+  const days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  if (days === 0) return `today, ${time}`;
+  if (days === 1) return `yesterday, ${time}`;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+};
+const icon = (url) => `chrome://favicon2/?size=16&scaleFactor=2x&showFallbackMonogram=&pageUrl=${encodeURIComponent(url)}`;
+
+function row(e) {
+  const acts = el('div', { class: 'acts' });
+  if (e.copy) {
+    acts.append(el('button', { class: 'pill', type: 'button', title: `The page as it was on ${new Date(e.copy.when).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}. Opens without a connection.`,
+      text: 'Open the copy', onclick: () => chrome.send('readingOpenCopy', [e.url]) }));
+  }
+  acts.append(el('button', { class: 'pill', type: 'button', text: e.read ? 'Unread' : 'Read', title: e.read ? 'Back to "To read"' : 'Mark as read',
+    onclick: () => chrome.send('readingRead', [e.url, !e.read]) }));
+  acts.append(el('button', { class: 'pill', type: 'button', text: 'Remove', title: 'Off the list' + (e.copy ? ', its copy with it' : ''),
+    'aria-label': 'Remove ' + e.title, onclick: () => chrome.send('readingRemove', [e.url]) }));
+  const sub = el('div', { class: 'sub' }, el('b', { text: e.site }), ` · added ${when(e.added)} · `);
+  if (e.copy) {
+    sub.append(`copy kept ${when(e.copy.when)} (${size(e.copy.size)})`);
+    sub.append(' · ', el('a', { href: '#', text: 'take it again', onclick: (ev) => { ev.preventDefault(); pending.add(e.url); chrome.send('readingKeepCopy', [e.url]); draw(); } }));
+  } else if (pending.has(e.url)) {
+    sub.append('taking a copy…');
+  } else {
+    sub.append('no copy · ', el('a', { href: '#', text: 'keep one', title: 'Loads the page behind this tab, keeps a copy and closes it again',
+      onclick: (ev) => { ev.preventDefault(); pending.add(e.url); chrome.send('readingKeepCopy', [e.url]); draw(); setTimeout(() => { pending.delete(e.url); draw(); }, 60000); } }));
+  }
+  return el('div', { class: 'rd' + (e.read ? ' read' : ''), 'data-url': e.url },
+    el('div', { class: 'top' },
+      el('img', { class: 'fav', src: icon(e.url), alt: '' }),
+      el('button', { class: 'name', type: 'button', text: e.title || e.url, title: e.url, onclick: () => chrome.send('readingOpen', [e.url]) }),
+      acts),
+    sub);
+}
+
+function draw() {
+  if (!state) return;
+  $('private').hidden = !state.private;
+  $('lists').hidden = !!state.private;
+  $('add-form').hidden = !!state.private;
+  if (state.private) return;
+  const entries = state.entries || [];
+  for (const e of entries) if (e.copy) pending.delete(e.url);
+  const unread = entries.filter((e) => !e.read);
+  const read = entries.filter((e) => e.read);
+  const fill = (id, list, none) => {
+    const box = $(id);
+    box.textContent = '';
+    if (!list.length) box.append(el('div', { class: 'empty', text: none }));
+    for (const e of list) box.append(row(e));
+  };
+  fill('unread', unread, state.loaded ? 'Nothing waiting to be read.' : 'Reading the list…');
+  fill('read', read, '');
+  $('read-box').hidden = !read.length;
+  $('unread-n').textContent = unread.length ? String(unread.length) : '';
+  $('read-n').textContent = read.length ? String(read.length) : '';
+  $('keep').classList.toggle('on', !!state.keep);
+  $('keep').setAttribute('aria-checked', String(!!state.keep));
+  const copies = entries.filter((e) => e.copy).length;
+  $('bytes').textContent = copies ? `${copies} ${copies === 1 ? 'copy' : 'copies'} kept, ${size(state.bytes)} in all.` : '';
+  $('meta').textContent = entries.length ? `${entries.length} ${entries.length === 1 ? 'page' : 'pages'}` : '';
+}
+
+window.mastReading = (s) => { state = s; draw(); };
+window.mastReadingAdded = (ok) => {
+  const note = $('add-note');
+  note.hidden = ok;
+  note.textContent = ok ? '' : 'That is not a link the list can keep. It has to start with http:// or https://.';
+  if (ok) $('add').value = '';
+};
+
+$('add-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  let text = $('add').value.trim();
+  if (!text) return;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;   // "localhost:8080/x" has no scheme
+  chrome.send('readingAdd', [text]);
+});
+$('keep').addEventListener('click', () => chrome.send('readingKeep', [!(state && state.keep)]));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) chrome.send('readingGet', []); });
+
+// For tests: what the page shows.
+window.mastReadingState = () => state && ({ ...state, rows: [...document.querySelectorAll('.rd')].map((r) => r.dataset.url), pending: [...pending] });
+
+chrome.send('readingGet', []);
+</script>
+</body>
+</html>

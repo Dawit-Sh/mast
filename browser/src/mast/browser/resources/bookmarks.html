@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bookmarks</title>
+{{ICON}}
+<style>{{STYLE}}
+{{KIT}}
+/* chrome://deck/bookmarks: the bookmarks with their folders and tags, and
+   suggestions for where an unsorted one belongs
+   (mast/browser/webui/mast_bookmarks_handler.h). Folders and tags at the
+   left choose what the list at the right shows. */
+.lb { max-width: 1080px; }
+.lb .cols { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 0 16px; align-items: start; }
+.lb .side .box-h .ghost { margin: -2px 0; font-size: 18px; line-height: 1; }
+.lb .nav { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 0 8px 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: inherit; text-align: left; cursor: pointer; }
+.lb .nav:hover { background: var(--pressed); color: var(--text); }
+.lb .nav.on { background: var(--pressed); color: var(--text); font-weight: 600; }
+.lb .nav.drop { box-shadow: inset 0 0 0 1px var(--text-2); color: var(--text); }
+.lb .nav .nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .nav .ct { flex: none; color: var(--text-3); font-size: 12px; font-weight: 500; }
+.lb .side .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+.lb .side .field { display: block; width: calc(100% - 12px); margin: 4px 6px 2px; }
+.lb .main .bar { margin-top: 16px; }
+.lb .main .box { margin-top: 12px; }
+.lb .box-h .pill, .lb .box-h .field { flex: none; }
+.lb .box-h .field { width: 180px; }
+.lb .bm { padding: 7px 6px 8px 8px; border-radius: 6px; }
+.lb .bm + .bm { margin-top: 1px; }
+.lb .bm:hover, .lb .bm:focus-within, .lb .bm.sel { background: var(--pressed); }
+.lb .bm .top { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.lb .bm .pick { flex: none; width: 14px; height: 14px; margin: 0 4px 0 0; accent-color: var(--text); }
+.lb .bm .fav { flex: none; width: 16px; height: 16px; margin-right: 4px; border-radius: 3px; }
+.lb .bm .name { flex: 0 1 auto; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.lb .bm .name:hover { text-decoration: underline; text-underline-offset: 2px; }
+.lb .bm .name:disabled { cursor: default; text-decoration: none; color: var(--text-2); }
+.lb .bm .chips { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; gap: 4px; align-items: center; }
+.lb .bm .acts { display: flex; flex: none; gap: 2px; opacity: 0; }
+.lb .bm:hover .acts, .lb .bm:focus-within .acts { opacity: 1; }
+.lb .bm .acts .pill { height: 24px; padding: 0 9px; }
+.lb .bm .sub { margin: 0 0 0 48px; color: var(--text-3); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb .bm .sub b { color: var(--text-2); font-weight: 500; }
+.lb .chip { display: inline-flex; flex: none; align-items: center; height: 20px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-size: 11px; }
+.lb .chip button { height: 100%; padding: 0 3px 0 8px; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+.lb .chip button:hover { color: var(--text); }
+.lb .chip .x { padding: 0 7px 0 2px; color: var(--text-3); }
+.lb .bm .field.tag { width: 110px; height: 22px; font-size: 11px; }
+.lb .bm .edit { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 6px; margin: 4px 0 2px 48px; }
+.lb .bm .sug { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 6px 0 0 48px; color: var(--text-3); font-size: 12px; }
+.lb .bm .sug .pill { height: 24px; padding: 0 9px; }
+.lb .ask { margin-top: 12px; }
+.lb .ask .field { width: 150px; }
+.lb .ask select.field { width: 190px; }
+.lb .more { display: flex; justify-content: center; padding: 10px 0 4px; }
+@media (max-width: 780px) { .lb .cols { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<div class="lb">
+  <header>
+    <nav class="tabs" aria-label="Library"><a class="on" href="bookmarks">Bookmarks</a><a href="history">History</a><a href="reading">Reading list</a><a href="notes">Notes</a><a href="feeds">Feeds</a><a href="downloads">Downloads</a></nav>
+    <span class="meta" id="meta"></span>
+  </header>
+
+  <form class="add" id="add-form">
+    <input id="add" placeholder="Paste a link to bookmark it" autocomplete="off" spellcheck="false" aria-label="A link to bookmark">
+    <button class="pill" type="submit">Add</button>
+  </form>
+  <p class="note" id="add-note" role="status" aria-live="polite" hidden></p>
+
+  <div id="none" class="box" hidden><div class="empty">There are no bookmarks in this window.</div></div>
+
+  <div class="cols" id="cols">
+    <aside class="side">
+      <div class="box">
+        <div class="box-h"><b>Folders</b><span class="n"></span>
+          <button class="ghost" id="new-folder" type="button" title="New folder" aria-label="New folder">+</button></div>
+        <div id="folders"></div>
+      </div>
+      <div class="box">
+        <div class="box-h"><b>Tags</b><span class="n" id="tags-n"></span></div>
+        <div id="tags"></div>
+      </div>
+    </aside>
+    <div class="main">
+      <div class="bar"><input class="find" id="find" type="search" placeholder="Find a bookmark: words, a site, or #tag" autocomplete="off" spellcheck="false" aria-label="Find a bookmark"></div>
+      <div class="ask" id="sel" hidden>
+        <p><b id="sel-n"></b></p>
+        <select class="field" id="move-to" aria-label="Move to a folder"></select>
+        <input class="field" id="sel-tag" list="tag-list" placeholder="Add a tag" autocomplete="off" aria-label="Add a tag to the selected bookmarks">
+        <button class="pill" id="sel-remove" type="button">Remove</button>
+        <button class="pill" id="sel-clear" type="button">Clear</button>
+      </div>
+      <div class="ask" id="undo" hidden>
+        <p id="undo-text"></p>
+        <button class="pill" id="put-back" type="button">Put back</button>
+      </div>
+      <div class="ask" id="moved" hidden>
+        <p id="moved-text"></p>
+        <button class="pill" id="move-back" type="button">Move them back</button>
+      </div>
+      <div class="box">
+        <div class="box-h"><b id="view-title">All bookmarks</b><span class="n" id="view-n"></span>
+          <span id="view-acts" style="display: contents"></span>
+          <button class="pill" id="suggest" type="button" title="Where these might belong, from how you already file things">Suggest</button></div>
+        <div id="list"></div>
+        <div class="more" id="more" hidden><button class="pill" id="show-more" type="button">Show more</button></div>
+      </div>
+      <p class="note" id="sug-note" role="status" aria-live="polite" hidden></p>
+    </div>
+  </div>
+  <datalist id="tag-list"></datalist>
+  <p class="note">These are the same bookmarks as the star in the address bar and the bookmarks bar. A tag is kept with its bookmark; drag a bookmark onto a folder to move it.
+    Suggestions are worked out on this computer from how you already file things: other bookmarks from the same site, the words they share, and a short built-in list of well-known sites. There is no AI model in it and nothing is sent anywhere.
+    To import or export bookmarks, use <a href="chrome://bookmarks">Chromium's bookmark manager</a>; tags are not part of an exported file.</p>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') node.className = v;
+    else if (k === 'text') node.textContent = v;
+    else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  node.append(...kids);
+  return node;
+};
+const PAGE = 300;          // rows drawn at a time
+const SUGGEST_FOR = 200;   // bookmarks asked about at a time
+
+let state = null;
+let view = { kind: 'all', id: '' };   // all | unsorted | folder | tag
+let find = '';
+let selected = new Set();
+let suggestions = {};      // id -> {folder, folderTitle, folderWhy, tags: [{name, why}]}
+let editing = '';          // the bookmark whose title and address are being changed
+let tagging = '';          // the bookmark getting a tag
+let renaming = false;      // the folder or tag in view is getting a new name
+let naming = false;        // a new folder is being named
+let limit = PAGE;
+let movedBack = [];        // [[id, folder]] to undo "move all as suggested"
+let goTo = '';             // a folder to show once the browser lists it
+
+const icon = (url) => `chrome://favicon2/?size=16&scaleFactor=2x&showFallbackMonogram=&pageUrl=${encodeURIComponent(url)}`;
+const when = (ms) => {
+  const d = new Date(ms);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+};
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const folderOf = (id) => (state.folders || []).find((f) => f.id === id);
+const pathOf = (id) => {
+  const names = [];
+  for (let f = folderOf(id); f; f = f.parent ? folderOf(f.parent) : null) names.unshift(f.title);
+  return names.join(' / ');
+};
+const unsorted = (b) => { const f = folderOf(b.folder); return !!f && (f.top === 'other' || f.top === 'mobile'); };
+const send = (message, args = []) => chrome.send(message, args);
+
+// The bookmarks the list shows now.
+function rows() {
+  const items = state.items || [];
+  const q = find.trim().toLowerCase();
+  if (q) {
+    const words = q.split(/\s+/);
+    return items.filter((b) => words.every((w) => w.startsWith('#')
+        ? b.tags.some((t) => t.startsWith(w.slice(1)))
+        : (b.title.toLowerCase().includes(w) || b.url.toLowerCase().includes(w) || b.tags.some((t) => t.includes(w)))));
+  }
+  if (view.kind === 'folder') return items.filter((b) => b.folder === view.id);
+  if (view.kind === 'tag') return items.filter((b) => b.tags.includes(view.id));
+  if (view.kind === 'unsorted') return items.filter(unsorted);
+  return [...items].sort((a, b) => b.added - a.added);
+}
+
+function show(kind, id = '') {
+  view = { kind, id };
+  find = '';
+  $('find').value = '';
+  limit = PAGE;
+  renaming = false;
+  editing = tagging = '';
+  draw();
+}
+
+function dropOn(node, folder) {
+  node.addEventListener('dragover', (e) => {
+    if (![...e.dataTransfer.types].includes('text/deck-bookmarks')) return;
+    e.preventDefault();
+    node.classList.add('drop');
+  });
+  node.addEventListener('dragleave', () => node.classList.remove('drop'));
+  node.addEventListener('drop', (e) => {
+    e.preventDefault();
+    node.classList.remove('drop');
+    const ids = (e.dataTransfer.getData('text/deck-bookmarks') || '').split(',').filter(Boolean);
+    if (ids.length) send('bookmarksMove', [ids, folder]);
+  });
+}
+
+function navRow(kind, id, name, count, depth = 0) {
+  const on = !find && view.kind === kind && view.id === id;
+  const node = el('button', { class: 'nav' + (on ? ' on' : ''), type: 'button', 'data-kind': kind, 'data-id': id, title: name, onclick: () => show(kind, id) },
+    el('span', { class: 'nm', text: name }), el('span', { class: 'ct', text: count ? String(count) : '' }));
+  if (depth) node.style.paddingLeft = `${12 + depth * 14}px`;
+  if (on) node.setAttribute('aria-current', 'true');
+  if (kind === 'folder') dropOn(node, id);
+  return node;
+}
+
+function drawSide() {
+  const items = state.items || [];
+  const box = $('folders');
+  box.textContent = '';
+  box.append(navRow('all', '', 'All bookmarks', items.length));
+  box.append(navRow('unsorted', '', 'Unsorted', items.filter(unsorted).length));
+  box.append(el('div', { class: 'sep' }));
+  for (const f of state.folders || []) box.append(navRow('folder', f.id, f.title, f.count, f.depth));
+  if (naming) {
+    const input = el('input', { class: 'field', id: 'folder-name', placeholder: 'Name of the new folder', 'aria-label': 'Name of the new folder',
+      onkeydown: (e) => {
+        if (e.key === 'Escape') { naming = false; draw(); }
+        if (e.key !== 'Enter') return;
+        const title = input.value.trim();
+        naming = false;
+        if (title) send('bookmarksFolder', [view.kind === 'folder' ? view.id : '', title]);
+        draw();
+      } });
+    box.append(input);
+    setTimeout(() => input.focus(), 0);
+  }
+  const tags = $('tags');
+  tags.textContent = '';
+  if (!(state.tags || []).length) tags.append(el('div', { class: 'empty', text: 'No tags yet. Add one to a bookmark with "+ tag".' }));
+  for (const t of state.tags || []) tags.append(navRow('tag', t.name, t.name, t.count));
+  $('tags-n').textContent = (state.tags || []).length ? String(state.tags.length) : '';
+  const list = $('tag-list');
+  list.textContent = '';
+  for (const t of state.tags || []) list.append(el('option', { value: t.name }));
+}
+
+function chip(b, tag) {
+  return el('span', { class: 'chip' },
+    el('button', { type: 'button', text: tag, title: `Bookmarks with "${tag}"`, onclick: () => show('tag', tag) }),
+    el('button', { class: 'x', type: 'button', text: '×', title: 'Take the tag off', 'aria-label': `Take "${tag}" off ${b.title}`, onclick: () => send('bookmarksTag', [[b.id], [], [tag]]) }));
+}
+
+function tagInput(b) {
+  const input = el('input', { class: 'field tag', list: 'tag-list', placeholder: 'tag', 'aria-label': `A tag for ${b.title}`, autocomplete: 'off',
+    onkeydown: (e) => {
+      if (e.key === 'Escape') { tagging = ''; draw(); }
+      if (e.key !== 'Enter') return;
+      const tag = input.value.trim();
+      tagging = '';
+      if (tag) send('bookmarksTag', [[b.id], [tag], []]);
+      draw();
+    },
+    onblur: () => { if (tagging === b.id) { tagging = ''; draw(); } } });
+  setTimeout(() => input.focus(), 0);
+  return input;
+}
+
+function editForm(b) {
+  const title = el('input', { class: 'field', value: b.title, 'aria-label': 'Title' });
+  const url = el('input', { class: 'field', value: b.url, 'aria-label': 'Address', spellcheck: 'false' });
+  const save = () => {
+    window.mastBookmarkEdited = (ok) => {
+      if (ok) editing = '';
+      note(ok ? '' : 'That could not be saved: a bookmark needs a name, and an address that starts with http://, https:// or file://.');
+      draw();
+    };
+    send('bookmarksEdit', [b.id, title.value, url.value.trim()]);
+  };
+  const keys = (e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { editing = ''; draw(); } };
+  title.addEventListener('keydown', keys);
+  url.addEventListener('keydown', keys);
+  setTimeout(() => title.focus(), 0);
+  return el('div', { class: 'edit' }, title, url,
+    el('button', { class: 'pill', type: 'button', text: 'Save', onclick: save }),
+    el('button', { class: 'pill', type: 'button', text: 'Cancel', onclick: () => { editing = ''; draw(); } }));
+}
+
+function suggestionLine(b, s) {
+  const line = el('div', { class: 'sug' });
+  if (s.folder && s.folder !== b.folder) {
+    const folder = s.folder;
+    line.append(el('button', { class: 'pill', type: 'button', text: `Move to ${s.folderTitle}`, title: pathOf(folder),
+      onclick: () => { delete s.folder; send('bookmarksMove', [[b.id], folder]); draw(); } }),
+      el('span', { text: s.folderWhy }));
+  }
+  for (const t of s.tags || []) {
+    if (b.tags.includes(t.name)) continue;
+    line.append(el('button', { class: 'pill', type: 'button', text: `+ ${t.name}`,
+      onclick: () => { s.tags = s.tags.filter((x) => x !== t); send('bookmarksTag', [[b.id], [t.name], []]); draw(); } }),
+      el('span', { text: t.why }));
+  }
+  return line.childElementCount ? line : null;
+}
+
+function row(b) {
+  const pick = el('input', { class: 'pick', type: 'checkbox', 'aria-label': `Select ${b.title}`,
+    onchange: () => { if (pick.checked) selected.add(b.id); else selected.delete(b.id); node.classList.toggle('sel', pick.checked); drawSelection(); } });
+  pick.checked = selected.has(b.id);
+  const name = el('button', { class: 'name', type: 'button', text: b.title || b.url, title: b.url, onclick: () => send('bookmarksOpen', [b.id]) });
+  if (!b.opens) name.disabled = true;
+  const chips = el('div', { class: 'chips' }, ...b.tags.map((t) => chip(b, t)));
+  if (tagging === b.id) chips.append(tagInput(b));
+  const acts = el('div', { class: 'acts' },
+    el('button', { class: 'pill', type: 'button', text: '+ tag', 'aria-label': `Add a tag to ${b.title}`, onclick: () => { tagging = b.id; draw(); } }),
+    el('button', { class: 'pill', type: 'button', text: 'Edit', 'aria-label': `Edit ${b.title}`, onclick: () => { editing = b.id; draw(); } }),
+    el('button', { class: 'pill', type: 'button', text: 'Remove', 'aria-label': `Remove ${b.title}`, onclick: () => send('bookmarksRemove', [[b.id]]) }));
+  const where = view.kind === 'folder' && !find ? '' : ` · ${pathOf(b.folder)}`;
+  const node = el('div', { class: 'bm' + (selected.has(b.id) ? ' sel' : ''), 'data-id': b.id, draggable: 'true',
+    ondragstart: (e) => {
+      const ids = selected.has(b.id) ? [...selected] : [b.id];
+      e.dataTransfer.setData('text/deck-bookmarks', ids.join(','));
+      e.dataTransfer.effectAllowed = 'move';
+    } },
+    el('div', { class: 'top' }, pick, el('img', { class: 'fav', src: icon(b.url), alt: '' }), name, chips, acts),
+    el('div', { class: 'sub' }, el('b', { text: b.site || b.url }), `${where} · added ${when(b.added)}`));
+  if (editing === b.id) node.append(editForm(b));
+  const s = suggestions[b.id];
+  const line = s && suggestionLine(b, s);
+  if (line) node.append(line);
+  return node;
+}
+
+function drawSelection() {
+  const ids = new Set((state.items || []).map((b) => b.id));
+  for (const id of [...selected]) if (!ids.has(id)) selected.delete(id);
+  $('sel').hidden = !selected.size;
+  $('sel-n').textContent = `${selected.size} selected`;
+  const move = $('move-to');
+  move.textContent = '';
+  move.append(el('option', { value: '', text: 'Move to…' }));
+  for (const f of state.folders || []) move.append(el('option', { value: f.id, text: '\u00a0\u00a0'.repeat(f.depth) + f.title }));
+}
+
+function drawHead(shown) {
+  const f = view.kind === 'folder' ? folderOf(view.id) : null;
+  const title = find ? 'Found' : view.kind === 'all' ? 'All bookmarks' : view.kind === 'unsorted' ? 'Unsorted'
+      : view.kind === 'tag' ? `#${view.id}` : f ? f.title : 'Bookmarks';
+  $('view-title').textContent = title;
+  $('view-n').textContent = shown.length ? String(shown.length) : '';
+  const acts = $('view-acts');
+  acts.textContent = '';
+  const own = !find && ((f && !f.top) || view.kind === 'tag');
+  if (own && renaming) {
+    const input = el('input', { class: 'field', id: 'rename', value: f ? f.title : view.id, 'aria-label': 'New name',
+      onkeydown: (e) => {
+        if (e.key === 'Escape') { renaming = false; draw(); }
+        if (e.key !== 'Enter') return;
+        const to = input.value.trim();
+        renaming = false;
+        if (to && f) send('bookmarksEdit', [f.id, to, '']);
+        if (to && !f) { send('bookmarksRenameTag', [view.id, to]); view = { kind: 'tag', id: to.toLowerCase() }; }
+        draw();
+      } });
+    acts.append(input);
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+  } else if (own) {
+    acts.append(el('button', { class: 'pill', type: 'button', id: 'rename-it', text: 'Rename', onclick: () => { renaming = true; draw(); } }));
+    acts.append(el('button', { class: 'pill', type: 'button', id: 'remove-it', text: f ? 'Remove folder' : 'Take off all',
+      title: f ? 'The folder and what is in it. It can be put back.' : 'Takes this tag off every bookmark. The bookmarks stay.',
+      onclick: () => { if (f) send('bookmarksRemove', [[f.id]]); else send('bookmarksRenameTag', [view.id, '']); show('all'); } }));
+  }
+  $('suggest').hidden = !shown.length;
+}
+
+function draw() {
+  if (!state) return;
+  $('none').hidden = !state.none;
+  $('cols').hidden = !!state.none;
+  $('add-form').hidden = !!state.none;
+  if (state.none) return;
+  if (goTo && folderOf(goTo)) { view = { kind: 'folder', id: goTo }; goTo = ''; }
+  if (view.kind === 'folder' && !folderOf(view.id)) view = { kind: 'all', id: '' };
+  if (view.kind === 'tag' && !(state.tags || []).some((t) => t.name === view.id)) view = { kind: 'all', id: '' };
+  drawSide();
+  const shown = rows();
+  drawHead(shown);
+  const list = $('list');
+  list.textContent = '';
+  if (!shown.length) {
+    list.append(el('div', { class: 'empty', text: !state.loaded ? 'Reading the bookmarks…' : find ? 'Nothing found.'
+        : view.kind === 'unsorted' ? 'Nothing unsorted: every bookmark is in a folder of yours or on the bookmarks bar.'
+        : view.kind === 'folder' ? 'No bookmarks in this folder itself.' : 'No bookmarks yet. Paste a link above, or press the star in the address bar.' }));
+  }
+  for (const b of shown.slice(0, limit)) list.append(row(b));
+  $('more').hidden = shown.length <= limit;
+  $('show-more').textContent = `Show more (${shown.length - limit} left)`;
+  drawSelection();
+  $('undo').hidden = !state.canPutBack;
+  $('moved').hidden = !movedBack.length;
+  const n = (state.items || []).length;
+  $('meta').textContent = n ? `${plural(n, 'bookmark', 'bookmarks')}${state.more ? ' shown (there are more)' : ''} · ${plural((state.tags || []).length, 'tag', 'tags')}` : '';
+}
+
+function note(text) {
+  $('add-note').hidden = !text;
+  $('add-note').textContent = text;
+}
+
+window.mastBookmarks = (s) => { state = s; draw(); };
+window.mastBookmarkAdded = (id) => {
+  note(id ? '' : 'That is not a link a bookmark can keep. It has to start with http://, https:// or file://.');
+  if (id) $('add').value = '';
+};
+window.mastBookmarkFolderAdded = (id) => { if (id) goTo = id; };
+window.mastBookmarkEdited = () => {};
+window.mastBookmarksRemoved = (count) => {
+  $('undo-text').textContent = count ? `Removed ${plural(count, 'item', 'items')}.` : '';
+};
+window.mastBookmarkSuggestions = (found) => {
+  const asked = window.mastAsked || [];
+  for (const id of asked) delete suggestions[id];
+  Object.assign(suggestions, found);
+  const some = Object.keys(found).length;
+  const moves = asked.filter((id) => found[id] && found[id].folder);
+  const text = $('sug-note');
+  text.hidden = false;
+  text.textContent = '';
+  if (!some) {
+    text.textContent = 'Nothing to suggest for these yet. Suggestions come from your own folders and tags: file or tag a few bookmarks and ask again.';
+  } else {
+    text.append(`Suggestions for ${plural(some, 'bookmark', 'bookmarks')}, under each. `);
+    if (moves.length > 1) {
+      text.append(el('a', { href: '#', id: 'move-all', text: `Move all ${moves.length} as suggested`, onclick: (e) => {
+        e.preventDefault();
+        const by = new Map();
+        movedBack = [];
+        for (const id of moves) {
+          const b = (state.items || []).find((x) => x.id === id);
+          const s = suggestions[id];
+          if (!b || !s || !s.folder) continue;
+          movedBack.push([id, b.folder]);
+          by.set(s.folder, [...(by.get(s.folder) || []), id]);
+          delete s.folder;
+        }
+        for (const [folder, ids] of by) send('bookmarksMove', [ids, folder]);
+        $('moved-text').textContent = `Moved ${plural(movedBack.length, 'bookmark', 'bookmarks')} as suggested.`;
+        text.hidden = true;
+        draw();
+      } }));
+    }
+  }
+  draw();
+};
+
+$('add-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  let text = $('add').value.trim();
+  if (!text) return;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) text = 'https://' + text;   // "localhost:8080/x" has no scheme
+  send('bookmarksAdd', [text, '', view.kind === 'folder' ? view.id : '', view.kind === 'tag' ? [view.id] : []]);
+});
+$('find').addEventListener('input', () => { find = $('find').value; limit = PAGE; draw(); });
+$('new-folder').addEventListener('click', () => { naming = true; draw(); });
+$('show-more').addEventListener('click', () => { limit += PAGE; draw(); });
+$('suggest').addEventListener('click', () => {
+  window.mastAsked = rows().slice(0, SUGGEST_FOR).map((b) => b.id);
+  send('bookmarksSuggest', [window.mastAsked]);
+});
+$('move-to').addEventListener('change', () => {
+  const folder = $('move-to').value;
+  if (folder && selected.size) send('bookmarksMove', [[...selected], folder]);
+  selected.clear();
+  draw();
+});
+$('sel-tag').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const tag = $('sel-tag').value.trim();
+  if (tag && selected.size) send('bookmarksTag', [[...selected], [tag], []]);
+  $('sel-tag').value = '';
+});
+$('sel-remove').addEventListener('click', () => { if (selected.size) send('bookmarksRemove', [[...selected]]); selected.clear(); draw(); });
+$('sel-clear').addEventListener('click', () => { selected.clear(); draw(); });
+$('put-back').addEventListener('click', () => send('bookmarksPutBack', []));
+$('move-back').addEventListener('click', () => {
+  const by = new Map();
+  for (const [id, folder] of movedBack) by.set(folder, [...(by.get(folder) || []), id]);
+  for (const [folder, ids] of by) send('bookmarksMove', [ids, folder]);
+  movedBack = [];
+  draw();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) send('bookmarksGet', []); });
+
+// For tests: what the page shows.
+window.mastBookmarksState = () => state && ({ ...state, view, find, selected: [...selected], suggestions,
+  rows: [...document.querySelectorAll('.bm')].map((r) => r.dataset.id), title: $('view-title').textContent });
+window.mastBookmarksShow = show;
+
+send('bookmarksGet', []);
+</script>
+</body>
+</html>
