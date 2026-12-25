@@ -1325,7 +1325,6 @@ class Tiles : public TabStripModelObserver,
     // Across the line, or into a grid: a grid, and the corner nearest the
     // pointer. Three in a grid are two on top and one below.
     landing.layout = TileLayout::kGrid;
-    landing.label = u"Grid";
     if (count == 2) {
       landing.place = left ? 0 : right ? 1 : top ? (x < 0.5 ? 0 : 1) : 2;
     } else {
@@ -1334,6 +1333,11 @@ class Tiles : public TabStripModelObserver,
                       : top   ? (x < 0.5 ? 0 : 1)
                               : (x < 0.5 ? 2 : 3);
     }
+    landing.label = landing.place == 0   ? u"Top left"
+                    : landing.place == 1 ? u"Top right"
+                    : count == 2         ? u"Bottom"
+                    : landing.place == 2 ? u"Bottom left"
+                                         : u"Bottom right";
     return landing;
   }
 

@@ -18,11 +18,14 @@
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
 #include "chrome/browser/ui/views/tabs/dragging/tab_drag_context.h"
 #include "components/prefs/pref_service.h"
 #include "components/tab_groups/tab_group_id.h"
+#include "components/tab_groups/tab_group_visual_data.h"
+#include "components/tabs/public/tab_group.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/web_contents.h"
 #include "mast/browser/mast_prefs.h"
@@ -92,9 +95,11 @@ struct Drag {
   // The tab strip the tabs are being dragged along.
   views::ViewTracker context;
   std::vector<base::WeakPtr<content::WebContents>> dragged;
-  // The tab that is lit: its view, its tab, and the light on it.
+  // What is lit: its view, and the light on it. A tab (`target`), or the name
+  // of a stack (`group`).
   views::ViewTracker lit;
   tabs::TabHandle target;
+  std::optional<tab_groups::TabGroupId> group;
   views::ViewTracker light;
   // Where the pointer began to rest, and where it last was.
   gfx::Point rest;
@@ -124,6 +129,7 @@ void Unlight(Drag& drag) {
   drag.light.SetView(nullptr);
   drag.lit.SetView(nullptr);
   drag.target = tabs::TabHandle();
+  drag.group.reset();
 }
 
 void Reset(Drag& drag) {
@@ -172,8 +178,8 @@ bool Stackable(TabStripModel* model, int index) {
          !model->GetSplitForTab(index).has_value();
 }
 
-// The pointer has rested: light the tab the dragged ones cover most, if they
-// cover enough of one.
+// The pointer has rested: light the tab, or the stack's name, the dragged tabs
+// cover most, if they cover enough of one.
 void OnRest() {
   Drag& drag = State();
   TabDragContext* context = ContextOf(drag);
@@ -185,8 +191,19 @@ void OnRest() {
   if (dragged.IsEmpty()) {
     return;
   }
+  // Whether the dragged tabs are all in `group` already.
+  const auto all_in = [&](const tab_groups::TabGroupId& group) {
+    return std::ranges::all_of(
+        drag.dragged, [&](const base::WeakPtr<content::WebContents>& one) {
+          const int index = one ? model->GetIndexOfWebContents(one.get())
+                                : TabStripModel::kNoTab;
+          return index != TabStripModel::kNoTab &&
+                 model->GetTabGroupForTab(index) == group;
+        });
+  };
   views::View* best = nullptr;
   int best_index = TabStripModel::kNoTab;
+  std::optional<tab_groups::TabGroupId> best_group;
   double most = kLight;
   for (int i = 0; i < model->count(); ++i) {
     content::WebContents* contents = model->GetWebContentsAt(i);
@@ -205,21 +222,32 @@ void OnRest() {
       best_index = i;
     }
   }
+  // A stack's name, folded or open: the tabs would join that stack. A folded
+  // stack has nothing else to hold a tab over.
+  if (model->SupportsTabGroups() && model->group_model()) {
+    for (const tab_groups::TabGroupId& group :
+         model->group_model()->ListTabGroups()) {
+      views::View* header = context->GetTabGroupHeader(group);
+      if (!header || !header->GetVisible() || header->width() < 8 ||
+          all_in(group)) {
+        continue;
+      }
+      const double covered = Covered(dragged, header->GetBoundsInScreen());
+      if (covered >= most) {
+        most = covered;
+        best = header;
+        best_group = group;
+      }
+    }
+  }
   if (!best) {
     return;
   }
-  // Nothing to do if they are in its stack already.
-  if (const std::optional<tab_groups::TabGroupId> group =
-          model->GetTabGroupForTab(best_index)) {
-    const bool all_in = std::ranges::all_of(
-        drag.dragged, [&](const base::WeakPtr<content::WebContents>& one) {
-          const int index =
-              one ? model->GetIndexOfWebContents(one.get())
-                  : TabStripModel::kNoTab;
-          return index != TabStripModel::kNoTab &&
-                 model->GetTabGroupForTab(index) == group;
-        });
-    if (all_in) {
+  // Nothing to do if they are in the tab's stack already.
+  if (!best_group) {
+    const std::optional<tab_groups::TabGroupId> group =
+        model->GetTabGroupForTab(best_index);
+    if (group && all_in(*group)) {
       return;
     }
   }
@@ -234,7 +262,9 @@ void OnRest() {
   light->SetBoundsRect(bounds);
   drag.light.SetView(light);
   drag.lit.SetView(best);
-  drag.target = model->GetTabAtIndex(best_index)->GetHandle();
+  drag.group = best_group;
+  drag.target = best_group ? tabs::TabHandle()
+                           : model->GetTabAtIndex(best_index)->GetHandle();
 }
 
 // Whether this drag may stack at all.
@@ -258,41 +288,64 @@ bool Allowed(TabDragContext* context, const DragSessionData& data) {
   return true;
 }
 
-// The tabs let go on `target` join its stack, or make one with it.
-void Stack(std::vector<tabs::TabHandle> dragged, tabs::TabHandle target) {
+// The tabs let go on the tab `target` join its stack, or make one with it;
+// let go on the name of the stack `group`, they join that stack.
+void Stack(std::vector<tabs::TabHandle> dragged,
+           tabs::TabHandle target,
+           std::optional<tab_groups::TabGroupId> group) {
   tabs::TabInterface* onto = target.Get();
+  tabs::TabInterface* any = onto;
+  for (const tabs::TabHandle& handle : dragged) {
+    any = any ? any : handle.Get();
+  }
   BrowserWindowInterface* browser =
-      onto ? onto->GetBrowserWindowInterface() : nullptr;
+      any ? any->GetBrowserWindowInterface() : nullptr;
   TabStripModel* model = browser ? browser->GetTabStripModel() : nullptr;
-  if (!model || !model->SupportsTabGroups()) {
+  if (!model || !model->SupportsTabGroups() || !model->group_model()) {
     return;
   }
-  const int onto_index = model->GetIndexOfTab(onto);
-  if (!Stackable(model, onto_index)) {
-    return;
+  int onto_index = TabStripModel::kNoTab;
+  if (group) {
+    if (!model->group_model()->ContainsTabGroup(*group)) {
+      return;
+    }
+  } else {
+    onto_index = onto ? model->GetIndexOfTab(onto) : TabStripModel::kNoTab;
+    if (!Stackable(model, onto_index)) {
+      return;
+    }
+    group = model->GetTabGroupForTab(onto_index);
   }
   std::vector<int> indices;
   for (const tabs::TabHandle& handle : dragged) {
     const tabs::TabInterface* tab = handle.Get();
     const int index = tab ? model->GetIndexOfTab(tab) : TabStripModel::kNoTab;
-    if (index != onto_index && Stackable(model, index)) {
+    if (index != onto_index && Stackable(model, index) &&
+        !(group && model->GetTabGroupForTab(index) == group)) {
       indices.push_back(index);
     }
   }
   if (indices.empty()) {
     return;
   }
-  if (const std::optional<tab_groups::TabGroupId> group =
-          model->GetTabGroupForTab(onto_index)) {
+  if (group) {
     std::ranges::sort(indices);
     model->AddToExistingGroup(indices, *group);
+    // A tab that joined a folded stack is not left hidden in it.
+    const TabGroup* stack = model->group_model()->GetTabGroup(*group);
+    if (stack && stack->visual_data() && model->IsGroupCollapsed(*group)) {
+      model->ChangeTabGroupVisuals(
+          *group, tab_groups::TabGroupVisualData(stack->visual_data()->title(),
+                                                 stack->visual_data()->color(),
+                                                 /*is_collapsed=*/false));
+    }
     return;
   }
   indices.push_back(onto_index);
   std::ranges::sort(indices);
-  const tab_groups::TabGroupId group = model->AddToNewGroup(indices);
+  const tab_groups::TabGroupId made = model->AddToNewGroup(indices);
   // A new stack: its name and colour, there to set.
-  model->OpenTabGroupEditor(group);
+  model->OpenTabGroupEditor(made);
 }
 
 }  // namespace
@@ -333,6 +386,7 @@ void StackDragEnded(bool dropped) {
   Drag& drag = State();
   const bool lit = drag.lit.view() != nullptr;
   const tabs::TabHandle target = drag.target;
+  const std::optional<tab_groups::TabGroupId> group = drag.group;
   const gfx::Point last = drag.last;
   std::vector<tabs::TabHandle> dragged;
   for (const base::WeakPtr<content::WebContents>& contents : drag.dragged) {
@@ -353,7 +407,7 @@ void StackDragEnded(bool dropped) {
   }
   // Once the drag has put everything down.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, base::BindOnce(&Stack, std::move(dragged), target));
+      FROM_HERE, base::BindOnce(&Stack, std::move(dragged), target, group));
 }
 
 }  // namespace mast

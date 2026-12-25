@@ -12,7 +12,8 @@ class Point;
 
 // Stacking by dragging: hold a tab over another tab until that one lights up,
 // let go, and the two are a stack (mast_stacks.h). Over a tab that is in a
-// stack already, the tab joins that stack.
+// stack already, or over a stack's name (all there is of a folded stack), the
+// tab joins that stack.
 //
 // Chromium's tab strip makes room for a dragged tab as it goes, so there is
 // no "on top of another tab" to let go at: the other tab has moved away by
