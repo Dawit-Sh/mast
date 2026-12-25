@@ -11,13 +11,16 @@
 //               delete with undo; back after a restart
 //   tiles       four tabs on screen at once as a grid, as columns, three as rows; going to
 //               a tab outside hides them and coming back shows them; a closed tile leaves
-//               the rest tiled; untile; tiles back after a restart
+//               the rest tiled; untile; the strip on each tile and its "Untile" button
+//               (pressed the way a screen reader presses it); the switch for dragging
+//               tabs to tile and to stack; tiles back after a restart
 //   sleeping    the 30 minute default; "sleep the other tabs" puts background tabs to sleep
 //               and leaves a tile on screen awake; a sleeping container tab wakes in its
 //               container
-// Not covered (needs eyes and hands): the toolbar button and the menus, dragging, the
-// shortcuts, stacks, split view, clicking from tile to tile and dragging the gaps, the
-// window frame. Those stay on the checklist.
+// Not covered (needs eyes and hands): the toolbar button and the menus, dragging (a tab
+// onto the page to tile it, a tab onto a tab to stack them: both follow the real mouse),
+// the shortcuts, stacks, split view, clicking from tile to tile and dragging the gaps,
+// the window frame. Those stay on the checklist.
 //
 //   node first-run-test.mjs [--exe <chrome.exe>] [--profile <dir>] [--port 9333]
 //                           [--out <folder for the report>] [--keep-open]
@@ -265,6 +268,26 @@ function shot(browser, label) {
   const made = (r.stdout || '').trim().split(/\r?\n/).filter((l) => l.endsWith('.png'));
   if (made.length) note(`picture: ${made.map((p) => path.basename(p)).join(', ')}`);
   return made.length;  // one picture per window on screen
+}
+
+// The browser's own buttons with the words `name` (in its bars and strips, not in its
+// pages), found the way a screen reader finds them: how many there are, and with `press` the
+// one at that place, counted from 0, is pressed. No mouse, and nothing comes to the front.
+// `expect` is how many there should be: none is settled with one look.
+function buttons(browser, name, { press = -1, expect = 1 } = {}) {
+  const script = path.join(HERE, 'press-button.ps1');
+  if (!existsSync(script) || !browser.child) return { count: -1, pressed: false };
+  const run = (...more) => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    script, '-ProcessId', String(browser.child.pid), '-Name', name, ...more],
+  { encoding: 'utf8', timeout: 90000 });
+  const counted = run('-Count', '-Tries', expect ? '6' : '1');
+  const count = Number.parseInt((counted.stdout || '').trim().split(/\r?\n/).pop(), 10);
+  const result = { count: Number.isNaN(count) ? -1 : count, pressed: false };
+  if (result.count < 0) result.error = (counted.stderr || counted.error?.message || '').slice(0, 200);
+  if (press >= 0 && press < result.count) {
+    result.pressed = (run('-Index', String(press), '-Tries', '2').stdout || '').includes('pressed');
+  }
+  return result;
 }
 
 async function part(name, fn) {
@@ -909,6 +932,8 @@ async function main() {
     const show = (seen) => seen.map((x) => `${x.w}x${x.h} ${x.v}`).join(', ');
     const all = async (list = tabs) => { const seen = []; for (const tab of list) seen.push(await look(tab)); return seen; };
     const near = (value, target) => Math.abs(value - target) <= Math.max(24, target * 0.12);
+    // Every tile has a strip on top, with its page's name and "Untile", that its page gives up.
+    const strip = 24;
     const whole = await look(tabs[3]);  // in front and alone: the whole page area
     note(`one tab alone: ${whole.w}x${whole.h}`);
 
@@ -921,14 +946,17 @@ async function main() {
     await sleep(600);
     seen = await all();
     check('each is about a quarter of the page area',
-        seen.every((x) => near(x.w, whole.w / 2) && near(x.h, whole.h / 2)), show(seen));
+        seen.every((x) => near(x.w, whole.w / 2) && near(x.h + strip, whole.h / 2)), show(seen));
     shot(b, 'tiles-grid');
 
     await spaces('tile', ['columns', addresses]);
     await sleep(900);
     seen = await all();
     check('side by side: four columns, full height',
-        seen.every((x) => x.v === 'visible' && near(x.w, whole.w / 4) && near(x.h, whole.h)), show(seen));
+        seen.every((x) => x.v === 'visible' && near(x.w, whole.w / 4) && near(x.h + strip, whole.h)), show(seen));
+    check('each tile has a strip on top, for its page\'s name and "Untile"',
+        seen.every((x) => whole.h - x.h >= strip && whole.h - x.h <= strip + 16),
+        `the pages are ${seen.map((x) => whole.h - x.h).join(', ')} shorter than a tab alone`);
     shot(b, 'tiles-columns');
 
     await b.send('Target.activateTarget', { targetId: tabs[0] });
@@ -950,11 +978,27 @@ async function main() {
     }, 10000).catch(() => all());
     check('coming back to a tiled tab shows the tiles again', seen.every((x) => x.v === 'visible'), show(seen));
 
+    // "Untile" on a tile's strip: that tab is a normal tab again, the rest stay tiled.
+    let pressed = buttons(b, 'Untile');
+    check('"Untile" is on each of the four tiles', pressed.count === 4,
+        `${pressed.count} found${pressed.error ? ': ' + pressed.error : ''}`);
+    pressed = buttons(b, 'Untile', { press: 3 });
+    seen = await until('the fourth tile to leave', async () => {
+      const now = await all();
+      return now[3].v === 'hidden' ? now : null;
+    }, 8000).catch(() => all());
+    await sleep(600);
+    seen = await all();
+    check('"Untile" on the fourth tile takes that tab out, and the other three share the page',
+        pressed.pressed === true && seen[3].v === 'hidden' &&
+            seen.slice(0, 3).every((x) => x.v === 'visible' && near(x.w, whole.w / 3)), show(seen));
+    shot(b, 'tiles-untiled-one');
+
     await spaces('tile', ['rows', addresses.slice(0, 3)]);
     await sleep(900);
     seen = await all();
     check('three as rows: full width, a third of the height each; the fourth is a tab again',
-        seen.slice(0, 3).every((x) => x.v === 'visible' && near(x.w, whole.w) && near(x.h, whole.h / 3)) &&
+        seen.slice(0, 3).every((x) => x.v === 'visible' && near(x.w, whole.w) && near(x.h + strip, whole.h / 3)) &&
             seen[3].v === 'hidden', show(seen));
     shot(b, 'tiles-rows');
 
@@ -962,7 +1006,7 @@ async function main() {
     await sleep(1200);
     seen = await all(tabs.slice(0, 2));
     check('closing one tile leaves the other two tiled',
-        seen.every((x) => x.v === 'visible' && near(x.h, whole.h / 2)), show(seen));
+        seen.every((x) => x.v === 'visible' && near(x.h + strip, whole.h / 2)), show(seen));
 
     await spaces('tile', ['columns', []]);
     await sleep(900);
@@ -970,6 +1014,31 @@ async function main() {
     const front = seen.filter((x) => x.v === 'visible');
     check('untile: one tab on screen again, at full size',
         front.length === 1 && near(front[0].w, whole.w) && near(front[0].h, whole.h), show(seen));
+
+    // Two tiles, "Untile" on one: a tile left alone is a normal tab too, at its full height.
+    await spaces('tile', ['columns', addresses.slice(0, 2)]);
+    await sleep(900);
+    pressed = buttons(b, 'Untile', { press: 0 });
+    await sleep(900);
+    seen = await all(tabs.slice(0, 2));
+    const alone = seen.filter((x) => x.v === 'visible');
+    check('"Untile" on one of two tiles: both are normal tabs again, at full size',
+        pressed.count === 2 && pressed.pressed === true && alone.length === 1 &&
+            alone[0].w === whole.w && alone[0].h === whole.h,
+        `${pressed.count} buttons, then ${show(seen)} (a tab alone is ${whole.w}x${whole.h})`);
+    pressed = buttons(b, 'Untile', { expect: 0 });
+    check('no "Untile" is left on screen', pressed.count === 0, `${pressed.count} found`);
+
+    // Dragging a tab to tile it or to stack it: on unless switched off.
+    let arrange = await spaces('spacesGet');
+    check('"Drag tabs to tile and to stack" is on by default', arrange.dragToArrange === true,
+        String(arrange.dragToArrange));
+    arrange = await spaces('dragToArrange', [false]);
+    const shown = await b.evaluate(s.spacesTab, `document.querySelector('#st-drag').getAttribute('aria-checked')`);
+    check('its switch turns it off, and the page shows it', arrange.dragToArrange === false && shown === 'false',
+        `${arrange.dragToArrange}, switch ${shown}`);
+    arrange = await spaces('dragToArrange', [true]);
+    check('and on again', arrange.dragToArrange === true, String(arrange.dragToArrange));
     await b.send('Target.closeTarget', { targetId: tabs[3] });
   });
 
@@ -1392,7 +1461,8 @@ async function main() {
     '## Not covered by this script',
     '',
     'The toolbar\'s workspace button and its mouse wheel, the menus (new-tab button, a tab\'s menu,',
-    'the main menu), duplicating and reopening a tab, dragging a tab to another window, the',
+    'the main menu), duplicating and reopening a tab, dragging a tab to another window, onto the',
+    'page to tile it or onto another tab to stack them (these follow the real mouse), the',
     'shortcuts, stacks and their fold, split view and its keys, clicking from tile to tile and',
     'dragging the gaps between tiles, a tab sleeping by itself after its 30 minutes, and the',
     'window frame on Windows (caption buttons, Snap Layouts). Those are on the first-run checklist.',

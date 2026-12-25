@@ -65,6 +65,7 @@ class MastSpacesHandler : public content::WebUIMessageHandler {
   void HandleTabShow(const base::ListValue& args);
   void HandleStacksAccordion(const base::ListValue& args);
   void HandleSplitKeys(const base::ListValue& args);
+  void HandleDragToArrange(const base::ListValue& args);
   void HandleSleepMinutes(const base::ListValue& args);
   void HandleSleepRestored(const base::ListValue& args);
   void HandleSleepOthers(const base::ListValue& args);

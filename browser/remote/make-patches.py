@@ -823,6 +823,7 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_put_away.cc",\n      "//mast/browser/ui/mast_put_away.h",\n'
     '      "//mast/browser/ui/mast_reading.cc",\n      "//mast/browser/ui/mast_reading.h",\n'
     '      "//mast/browser/ui/mast_sleep.cc",\n      "//mast/browser/ui/mast_sleep.h",\n'
+    '      "//mast/browser/ui/mast_stack_drag.cc",\n      "//mast/browser/ui/mast_stack_drag.h",\n'
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
     '      "//mast/browser/ui/mast_tile_hooks.h",\n'
     '      "//mast/browser/ui/mast_tiles.cc",\n      "//mast/browser/ui/mast_tiles.h",\n'
@@ -1585,6 +1586,42 @@ edit(K, "chrome/browser/ui/views/frame/multi_contents_view.cc", lambda t: once(o
     '  // Mast: with tiles on screen the active tab\'s page gets one cell.\n'
     '  start_rect = mast::TileCell(this, gfx::Size(width, height), start_rect);\n'
     '  layouts.child_layouts.emplace_back(contents_container_views_[0].get(),\n'))
+
+# Dragging a tab arranges tabs. Over the page, the window's tiles take a dragged tab instead
+# of Chromium's split view: they light up where it would land (left, right, top, bottom)
+# and tile it there (mast_tiles.h). Along the tab strip, a tab held over another one lights
+# that one up, and while it is lit the tabs keep their places; let go and the two are a
+# stack (mast_stack_drag.h). Both are off with "Drag tabs to tile and to stack".
+STACK_DRAG_H = '#include "mast/browser/ui/mast_stack_drag.h"\n'
+edit(K, "chrome/browser/ui/views/frame/browser_view.cc", lambda t: once(t,
+    '  if (multi_contents_view_->IsInSplitView() ||\n'
+    '      !multi_contents_view_->IsDragAndDropEnabled()) {\n'
+    '    return nullptr;\n  }\n'
+    '  if (!multi_contents_view_->GetBoundsInScreen().Contains(point_in_screen)) {\n',
+    '  // Mast: over the page, a dragged tab is the tiles\' to take.\n'
+    '  if (TabDragTarget* tiles = mast::TileDropTarget(this, point_in_screen)) {\n'
+    '    return tiles;\n  }\n'
+    '  if (multi_contents_view_->IsInSplitView() ||\n'
+    '      !multi_contents_view_->IsDragAndDropEnabled()) {\n'
+    '    return nullptr;\n  }\n'
+    '  if (!multi_contents_view_->GetBoundsInScreen().Contains(point_in_screen)) {\n'))
+edit(K, "chrome/browser/ui/views/tabs/dragging/dragging_tabs_session.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/views/tabs/dragging/dragging_tabs_session.h"\n',
+    '#include "chrome/browser/ui/views/tabs/dragging/dragging_tabs_session.h"\n' + STACK_DRAG_H),
+    '  constexpr int kHorizontalMoveThreshold = 16;  // DIPs.\n',
+    '  // Mast: while a tab is lit to be stacked with, the tabs keep their places.\n'
+    '  if (mast::StackDragHolds(base::to_address(attached_context_), drag_data_,\n'
+    '                           point_in_screen)) {\n'
+    '    last_move_attached_context_loc_ = point_in_attached_context.x();\n  }\n'
+    '  constexpr int kHorizontalMoveThreshold = 16;  // DIPs.\n'))
+edit(K, "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc", lambda t: once(once(t,
+    '#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"\n',
+    '#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"\n' + STACK_DRAG_H),
+    "  // Clear out drag data so we don't attempt to do anything with it.\n"
+    '  drag_data_.tab_drag_data_.clear();\n',
+    '  mast::StackDragEnded(type == EndDragType::kNormal);  // Mast: stack by drag\n'
+    "  // Clear out drag data so we don't attempt to do anything with it.\n"
+    '  drag_data_.tab_drag_data_.clear();\n'))
 
 # The menus. A tab's menu gets "Reopen in container" and "Move to workspace"; the new tab
 # button's menu gets "New container tab" and "Workspaces" (mast_container_ui.h). Each is a

@@ -25,35 +25,66 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
+#include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/session_restore.h"
 #include "chrome/browser/sessions/session_service.h"
 #include "chrome/browser/sessions/session_service_factory.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
+#include "chrome/browser/ui/tabs/tab_change_type.h"
+#include "chrome/browser/ui/tabs/tab_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/tabs/tab_strip_user_gesture_details.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+#include "chrome/browser/ui/views/tabs/dragging/drag_session_data.h"
+#include "chrome/browser/ui/views/tabs/dragging/tab_drag_context.h"
+#include "chrome/browser/ui/views/tabs/dragging/tab_drag_target.h"
+#include "components/prefs/pref_service.h"
 #include "components/sessions/core/session_service_commands.h"
 #include "components/split_tabs/split_tab_id.h"
+#include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tabs/public/split_tab_data.h"
 #include "content/public/browser/web_contents.h"
+#include "mast/browser/mast_prefs.h"
 #include "mast/browser/ui/mast_tile_hooks.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/color/color_id.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/font.h"
+#include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/text_constants.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
+#include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/label.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/layout/box_layout.h"
+#include "ui/views/layout/fill_layout.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
+
+#if BUILDFLAG(IS_WIN)
+#include <windows.h>
+
+#include "ui/aura/window.h"
+#include "ui/aura/window_tree_host.h"
+#endif
 
 namespace mast {
 
@@ -67,6 +98,17 @@ constexpr int kMinTile = 160;
 // The line around the tile in use.
 constexpr int kOutline = 1;
 constexpr size_t kMaxTiles = 4;
+// The strip on top of each tile: its page's title, and "Untile".
+constexpr int kHeader = 24;
+// A tab dragged over the page. How near an edge, as a share of the page,
+// counts as that side; how long the pointer rests there before the place the
+// tab would land lights up; and how see-through the window being dragged is
+// while it does (of 255), so what is under it shows.
+constexpr double kDropBand = 0.28;
+constexpr base::TimeDelta kDropDelay = base::Milliseconds(180);
+constexpr int kDraggedWindowAlpha = 70;
+// Deck's cobalt.
+constexpr SkColor kDropColor = SkColorSetRGB(0x24, 0x47, 0xC8);
 
 struct TileSet {
   // Two to four tabs, in tab strip order, which is the order they are shown.
@@ -150,6 +192,26 @@ std::vector<gfx::Rect> Cells(const TileSet& set, gfx::Rect area) {
   }
   return cells;
 }
+
+// The part of a tile's cell its page gets: all of it but the header.
+gfx::Rect PageOf(gfx::Rect cell) {
+  cell.Inset(gfx::Insets::TLBR(std::min(kHeader, cell.height()), 0, 0, 0));
+  return cell;
+}
+
+// Where a dragged tab would land: the tabs it would be tiled with, how they
+// would all be laid out, its place among them, and the word for it.
+struct Landing {
+  std::vector<tabs::TabHandle> with;
+  TileLayout layout = TileLayout::kColumns;
+  size_t place = 0;
+  std::u16string label;
+
+  bool operator==(const Landing& other) const {
+    return with == other.with && layout == other.layout &&
+           place == other.place;
+  }
+};
 
 // A gap you can drag: where it is, which way it moves, and which entry of
 // TileSet::at it changes.
@@ -277,6 +339,115 @@ class TileDivider : public views::View {
 BEGIN_METADATA(TileDivider)
 END_METADATA
 
+// The strip on top of a tile: its page's title, and the way back to an
+// ordinary tab.
+class TileHeader : public views::View {
+  METADATA_HEADER(TileHeader, views::View)
+
+ public:
+  using Asked = base::RepeatingCallback<void(TileHeader*)>;
+
+  TileHeader(Asked pressed, Asked untile) : pressed_(std::move(pressed)) {
+    SetProperty(views::kViewIgnoredByLayoutKey, true);
+    SetVisible(false);
+    SetBackground(views::CreateSolidBackground(kColorToolbar));
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal,
+        gfx::Insets::TLBR(0, 8, 0, 2), 6));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    title_ = AddChildView(std::make_unique<views::Label>());
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetElideBehavior(gfx::ELIDE_TAIL);
+    title_->SetCanProcessEventsWithinSubtree(false);
+    layout->SetFlexForView(title_, 1);
+    button_ = AddChildView(std::make_unique<views::LabelButton>(
+        base::BindRepeating(std::move(untile), base::Unretained(this)),
+        u"Untile"));
+    button_->SetTooltipText(u"Back to a normal tab");
+    button_->SetEnabledTextColors(ui::kColorLabelForegroundSecondary);
+    button_->SetTextColor(views::Button::STATE_HOVERED,
+                          ui::kColorLabelForeground);
+    button_->SetTextColor(views::Button::STATE_PRESSED,
+                          ui::kColorLabelForeground);
+    button_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
+    button_->SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+  }
+
+  // `in_use`: this is the tile the address bar speaks for.
+  void SetTitle(const std::u16string& title, bool in_use) {
+    title_->SetText(title);
+    title_->SetEnabledColor(in_use ? ui::kColorLabelForeground
+                                   : ui::kColorLabelForegroundSecondary);
+  }
+
+  // views::View: a click on the strip is a click in the tile.
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    if (event.IsOnlyLeftMouseButton()) {
+      pressed_.Run(this);
+    }
+    return true;
+  }
+
+ private:
+  Asked pressed_;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::LabelButton> button_ = nullptr;
+};
+
+BEGIN_METADATA(TileHeader)
+END_METADATA
+
+// Where a tab being dragged over the page would land, drawn over the page.
+class TileDropZone : public views::View {
+  METADATA_HEADER(TileDropZone, views::View)
+
+ public:
+  TileDropZone() {
+    SetProperty(views::kViewIgnoredByLayoutKey, true);
+    SetCanProcessEventsWithinSubtree(false);
+    // Its own layer, so it is drawn over the pages.
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+    SetLayoutManager(std::make_unique<views::FillLayout>());
+    label_ = AddChildView(std::make_unique<views::Label>());
+    label_->SetAutoColorReadabilityEnabled(false);
+    label_->SetSubpixelRenderingEnabled(false);
+    label_->SetEnabledColor(SK_ColorWHITE);
+    label_->SetFontList(label_->font_list().DeriveWithSizeDelta(5).DeriveWithWeight(
+        gfx::Font::Weight::SEMIBOLD));
+    SetVisible(false);
+  }
+
+  void Show(const gfx::Rect& bounds, const std::u16string& text) {
+    label_->SetText(text);
+    SetBoundsRect(bounds);
+    SetVisible(true);
+    SchedulePaint();
+  }
+
+  // views::View:
+  void OnPaint(gfx::Canvas* canvas) override {
+    gfx::RectF inside(GetLocalBounds());
+    inside.Inset(2.0f);
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setStyle(cc::PaintFlags::kFill_Style);
+    flags.setColor(SkColorSetA(kDropColor, 0x80));
+    canvas->DrawRoundRect(inside, 10.0f, flags);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeWidth(2.0f);
+    flags.setColor(SkColorSetA(kDropColor, 0xF0));
+    canvas->DrawRoundRect(inside, 10.0f, flags);
+  }
+
+ private:
+  raw_ptr<views::Label> label_ = nullptr;
+};
+
+BEGIN_METADATA(TileDropZone)
+END_METADATA
+
 class Tiles;
 
 std::map<BrowserWindowInterface*, std::unique_ptr<Tiles>>& All() {
@@ -321,7 +492,9 @@ std::vector<tabs::TabInterface*> SelectedTabs(TabStripModel* model) {
 }
 
 // A window's tiles.
-class Tiles : public TabStripModelObserver, public views::WidgetObserver {
+class Tiles : public TabStripModelObserver,
+              public views::WidgetObserver,
+              public TabDragTarget {
  public:
   Tiles(BrowserWindowInterface* browser,
         views::Widget* widget,
@@ -334,7 +507,7 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   }
   Tiles(const Tiles&) = delete;
   Tiles& operator=(const Tiles&) = delete;
-  ~Tiles() override = default;
+  ~Tiles() override { will_destroy_.Notify(); }
 
   const views::View* host() const { return host_; }
   Profile* profile() const { return browser_->GetProfile(); }
@@ -547,9 +720,107 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     return true;
   }
 
+  // `tab` leaves its tiles and is an ordinary tab again. Two tiles down to
+  // one are no tiles. False if it isn't tiled.
+  bool TakeOut(const tabs::TabInterface* tab) {
+    const int set = SetOf(tab);
+    if (set < 0) {
+      return false;
+    }
+    std::erase_if(sets_[set].tabs, [&](const tabs::TabHandle& handle) {
+      return handle.Get() == tab;
+    });
+    Even(&sets_[set]);
+    Update();
+    return true;
+  }
+
   void Clear() {
     sets_.clear();
     Update();
+  }
+
+  // A tab is being dragged over this window at `point_in_screen`, outside the
+  // tab strip. Over the page it is this window's tiles' to take.
+  TabDragTarget* DropTargetAt(const gfx::Point& point_in_screen) {
+    if (!host_ || !widget_ || PageIsFullscreen() ||
+        !browser_->GetProfile()->GetPrefs()->GetBoolean(kDragToArrangePref)) {
+      return nullptr;
+    }
+    return host_->GetBoundsInScreen().Contains(point_in_screen) ? this
+                                                                : nullptr;
+  }
+
+  // TabDragTarget:
+  void OnTabDragEntered() override {}
+  TabDragContext* OnTabDragUpdated(TabDragTarget::DragController& controller,
+                                   const gfx::Point& point_in_screen) override {
+    std::optional<Landing> landing = LandingAt(controller, point_in_screen);
+    if (!landing) {
+      HideDrop();
+    } else if (!(drop_ && *drop_ == *landing) &&
+               !(waiting_ && *waiting_ == *landing)) {
+      // Somewhere new. It lights up once the pointer has rested there, so a
+      // tab on its way out of the window doesn't flash the top of the page.
+      HideDrop();
+      RememberDraggedWindow(controller);
+      waiting_ = std::move(landing);
+      drop_timer_.Start(FROM_HERE, kDropDelay, this, &Tiles::ShowDrop);
+    }
+    // The tab stays in its own window while it is dragged.
+    return nullptr;
+  }
+  void OnTabDragExited(const gfx::Point& point_in_screen) override {
+    HideDrop();
+  }
+  void OnTabDragEnded() override { HideDrop(); }
+  bool CanDropTab() override { return drop_.has_value(); }
+  void HandleTabDrop(TabDragTarget::DragController& controller) override {
+    const std::optional<Landing> landing = drop_;
+    HideDrop();
+    if (!landing || !host_) {
+      return;
+    }
+    TabStripModel* model = browser_->GetTabStripModel();
+    // The tabs it lands among, as they stand now.
+    std::vector<tabs::TabInterface*> with;
+    for (const tabs::TabHandle& handle : landing->with) {
+      tabs::TabInterface* tab = handle.Get();
+      if (tab && model->GetIndexOfTab(tab) != TabStripModel::kNoTab) {
+        with.push_back(tab);
+      }
+    }
+    std::unique_ptr<tabs::TabModel> dragged =
+        controller.DetachTabAtForInsertion(
+            controller.GetSessionData().source_view_index_);
+    if (!dragged) {
+      return;
+    }
+    if (with.empty()) {
+      // Nothing left to tile it with: it is this window's newest tab.
+      model->ActivateTabAt(model->InsertDetachedTabAt(
+          model->count(), std::move(dragged), AddTabTypes::ADD_NONE));
+      return;
+    }
+    // Tiles are shown in tab strip order, so its place in the tab strip is
+    // its place among them: before the tab it lands in front of, or after
+    // the last. It is pinned, and in a stack, as that tab is.
+    const bool last = landing->place >= with.size();
+    tabs::TabInterface* beside = last ? with.back() : with[landing->place];
+    const bool pinned = beside->IsPinned();
+    const int at = model->InsertDetachedTabAt(
+        model->GetIndexOfTab(beside) + (last ? 1 : 0), std::move(dragged),
+        pinned ? AddTabTypes::ADD_PINNED : AddTabTypes::ADD_NONE,
+        pinned ? std::nullopt : beside->GetGroup());
+    with.push_back(model->GetTabAtIndex(at));
+    Tile(with, landing->layout);
+    model->ActivateTabAt(
+        at, TabStripUserGestureDetails(
+                TabStripUserGestureDetails::GestureType::kMouse));
+  }
+  base::CallbackListSubscription RegisterWillDestroyCallback(
+      base::OnceClosure callback) override {
+    return will_destroy_.Add(std::move(callback));
   }
 
   // A tile lets go of `contents`: Chromium is about to show it itself.
@@ -564,6 +835,9 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   // MultiContentsView's layout: the active tab's cell of `rect`, or `rect`
   // if no tiles are on screen.
   gfx::Rect CellFor(const gfx::Size& size, const gfx::Rect& rect) {
+    if (host_ && size == host_->size()) {
+      page_ = rect;
+    }
     if (!host_ || shown_ < 0 || shown_ >= static_cast<int>(sets_.size())) {
       return rect;
     }
@@ -593,7 +867,7 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
       SetBounds();
     }
     const std::vector<gfx::Rect> cells = Cells(set, rect);
-    return cells[it - set.tabs.begin()];
+    return PageOf(cells[it - set.tabs.begin()]);
   }
 
   // TabStripModelObserver:
@@ -613,6 +887,10 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     Update();
   }
   void OnSplitTabChanged(const SplitTabChange& change) override { Update(); }
+  void OnTabChangedAt(tabs::TabInterface* tab,
+                      TabChangeType change_type) override {
+    SetTitles();
+  }
 
   // views::WidgetObserver:
   void OnWidgetDestroying(views::Widget* widget) override {
@@ -623,6 +901,12 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     save_timer_.Stop();
     panes_.clear();
     dividers_.clear();
+    headers_.clear();
+    drop_timer_.Stop();
+    waiting_.reset();
+    drop_.reset();
+    zone_ = nullptr;
+    will_destroy_.Notify();
     backdrop_ = nullptr;
     outline_ = nullptr;
     host_ = nullptr;
@@ -666,6 +950,13 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
                               weak_factory_.GetWeakPtr()))));
       dividers_.push_back(host_->AddChildView(std::make_unique<TileDivider>(
           base::BindRepeating(&Tiles::OnDividerDragged,
+                              weak_factory_.GetWeakPtr()))));
+    }
+    for (size_t i = 0; i < kMaxTiles; ++i) {
+      headers_.push_back(host_->AddChildView(std::make_unique<TileHeader>(
+          base::BindRepeating(&Tiles::OnHeaderPressed,
+                              weak_factory_.GetWeakPtr()),
+          base::BindRepeating(&Tiles::OnHeaderUntile,
                               weak_factory_.GetWeakPtr()))));
     }
   }
@@ -717,6 +1008,9 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
         }
         for (TileDivider* divider : dividers_) {
           divider->SetVisible(false);
+        }
+        for (TileHeader* header : headers_) {
+          header->SetVisible(false);
         }
         backdrop_->SetVisible(false);
         outline_->SetVisible(false);
@@ -786,8 +1080,28 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     for (size_t i = 0; i < dividers_.size(); ++i) {
       dividers_[i]->SetVisible(i < gaps);
     }
+    for (size_t i = 0; i < headers_.size(); ++i) {
+      headers_[i]->SetVisible(i < set.tabs.size());
+    }
+    SetTitles();
     backdrop_->SetVisible(true);
     outline_->SetVisible(true);
+  }
+
+  // Every tile's header says what its page is called.
+  void SetTitles() {
+    if (!host_ || shown_ < 0 || shown_ >= static_cast<int>(sets_.size())) {
+      return;
+    }
+    const TileSet& set = sets_[shown_];
+    const tabs::TabInterface* active =
+        browser_->GetTabStripModel()->GetActiveTab();
+    for (size_t i = 0; i < headers_.size() && i < set.tabs.size(); ++i) {
+      const tabs::TabInterface* tab = set.tabs[i].Get();
+      content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+      headers_[i]->SetTitle(contents ? contents->GetTitle() : std::u16string(),
+                            tab == active);
+    }
   }
 
   // Puts the panes, the gaps, the outline and the backdrop where `area_` has
@@ -809,6 +1123,9 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
       for (TileDivider* divider : dividers_) {
         divider->SetBoundsRect(gfx::Rect());
       }
+      for (TileHeader* header : headers_) {
+        header->SetBoundsRect(gfx::Rect());
+      }
       outline_->SetBoundsRect(gfx::Rect());
       backdrop_->SetBoundsRect(gfx::Rect());
       return;
@@ -817,8 +1134,13 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     const tabs::TabInterface* active =
         browser_->GetTabStripModel()->GetActiveTab();
     for (size_t i = 0; i < set.tabs.size(); ++i) {
+      if (i < headers_.size()) {
+        gfx::Rect strip = cells[i];
+        strip.set_height(std::min(kHeader, strip.height()));
+        headers_[i]->SetBoundsRect(strip);
+      }
       if (pane_of_[i]) {
-        pane_of_[i]->SetBoundsRect(cells[i]);
+        pane_of_[i]->SetBoundsRect(PageOf(cells[i]));
       } else if (set.tabs[i].Get() == active) {
         gfx::Rect around = cells[i];
         around.Outset(kOutline);
@@ -862,6 +1184,239 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
     if (contents) {
       contents->Focus();
     }
+  }
+
+  // The tab of the tile `header` sits on, if it is on screen.
+  tabs::TabInterface* TabOf(const TileHeader* header) const {
+    if (shown_ < 0 || shown_ >= static_cast<int>(sets_.size())) {
+      return nullptr;
+    }
+    const TileSet& set = sets_[shown_];
+    for (size_t i = 0; i < headers_.size() && i < set.tabs.size(); ++i) {
+      if (headers_[i] == header) {
+        return set.tabs[i].Get();
+      }
+    }
+    return nullptr;
+  }
+
+  // A tile's header was clicked: like a click in the tile.
+  void OnHeaderPressed(TileHeader* header) {
+    tabs::TabInterface* tab = TabOf(header);
+    content::WebContents* contents = tab ? tab->GetContents() : nullptr;
+    if (!contents) {
+      return;
+    }
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&Tiles::Activate, weak_factory_.GetWeakPtr(),
+                                  contents->GetWeakPtr()));
+  }
+
+  // "Untile" on a tile: its tab is an ordinary tab again. Later, not from
+  // inside the button's own click.
+  void OnHeaderUntile(TileHeader* header) {
+    tabs::TabInterface* tab = TabOf(header);
+    if (!tab) {
+      return;
+    }
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&Tiles::TakeOutLater,
+                                  weak_factory_.GetWeakPtr(), tab->GetHandle()));
+  }
+
+  void TakeOutLater(tabs::TabHandle handle) {
+    if (host_ && handle.Get()) {
+      TakeOut(handle.Get());
+    }
+  }
+
+  // Where the pages are: what MultiContentsView last gave the active tab.
+  gfx::Rect PageRect() const {
+    return page_.IsEmpty() && host_ ? host_->GetLocalBounds() : page_;
+  }
+
+  // Where the tab being dragged would land if it were let go at
+  // `point_in_screen`: at an edge of the page, beside what is on screen now.
+  // Nothing in the middle of the page (letting go there makes a window of it,
+  // as ever), for more than one tab, or with four tiles on screen already.
+  std::optional<Landing> LandingAt(TabDragTarget::DragController& controller,
+                                   const gfx::Point& point_in_screen) const {
+    if (!host_ || PageIsFullscreen()) {
+      return std::nullopt;
+    }
+    const DragSessionData& data = controller.GetSessionData();
+    if (data.num_dragging_tabs() != 1 || !data.dragging_groups.empty() ||
+        data.source_view_index_ >= data.tab_drag_data_.size()) {
+      return std::nullopt;
+    }
+    TabStripModel* model = browser_->GetTabStripModel();
+    content::WebContents* dragged = data.source_dragged_contents();
+    // Still one of this window's tabs: it hasn't been pulled out yet.
+    if (!dragged ||
+        model->GetIndexOfWebContents(dragged) != TabStripModel::kNoTab) {
+      return std::nullopt;
+    }
+    tabs::TabInterface* active = model->GetActiveTab();
+    if (!active) {
+      return std::nullopt;
+    }
+
+    // What is on screen now, and how it is laid out.
+    Landing landing;
+    TileLayout now = TileLayout::kColumns;
+    const int set = SetOf(active);
+    if (set >= 0) {
+      landing.with = sets_[set].tabs;
+      now = sets_[set].layout;
+    } else if (const std::optional<split_tabs::SplitTabId> split =
+                   model->GetSplitForTab(model->active_index())) {
+      const split_tabs::SplitTabData* split_data = model->GetSplitData(*split);
+      if (!split_data) {
+        return std::nullopt;
+      }
+      for (tabs::TabInterface* tab : split_data->ListTabs()) {
+        landing.with.push_back(tab->GetHandle());
+      }
+      now = split_data->visual_data()->split_layout() ==
+                    split_tabs::SplitTabLayout::kStacked
+                ? TileLayout::kRows
+                : TileLayout::kColumns;
+    } else {
+      landing.with.push_back(active->GetHandle());
+    }
+    const size_t count = landing.with.size();
+    if (count < 1 || count >= kMaxTiles) {
+      return std::nullopt;
+    }
+    if (now == TileLayout::kGrid && count == 2) {
+      now = TileLayout::kColumns;
+    }
+
+    // Which edge of the page the pointer is at.
+    const gfx::Rect page = PageRect();
+    const gfx::Point point =
+        views::View::ConvertPointFromScreen(host_, point_in_screen);
+    if (page.width() < 2 * kMinTile || page.height() < 2 * kMinTile ||
+        !page.Contains(point)) {
+      return std::nullopt;
+    }
+    const double x = static_cast<double>(point.x() - page.x()) / page.width();
+    const double y = static_cast<double>(point.y() - page.y()) / page.height();
+    const double nearest = std::min({x, 1.0 - x, y, 1.0 - y});
+    if (nearest > kDropBand) {
+      return std::nullopt;
+    }
+    const bool left = nearest == x;
+    const bool right = !left && nearest == 1.0 - x;
+    const bool top = !left && !right && nearest == y;
+    const bool sideways = left || right;
+
+    if (count == 1 || (sideways && now == TileLayout::kColumns) ||
+        (!sideways && now == TileLayout::kRows)) {
+      // One more in the line: at its start or its end.
+      landing.layout = sideways ? TileLayout::kColumns : TileLayout::kRows;
+      landing.place = left || top ? 0 : count;
+      landing.label = left    ? u"Left"
+                      : right ? u"Right"
+                      : top   ? u"Top"
+                              : u"Bottom";
+      return landing;
+    }
+    // Across the line, or into a grid: a grid, and the corner nearest the
+    // pointer. Three in a grid are two on top and one below.
+    landing.layout = TileLayout::kGrid;
+    landing.label = u"Grid";
+    if (count == 2) {
+      landing.place = left ? 0 : right ? 1 : top ? (x < 0.5 ? 0 : 1) : 2;
+    } else {
+      landing.place = left    ? (y < 0.5 ? 0 : 2)
+                      : right ? (y < 0.5 ? 1 : 3)
+                      : top   ? (x < 0.5 ? 0 : 1)
+                              : (x < 0.5 ? 2 : 3);
+    }
+    return landing;
+  }
+
+  // The pointer has rested: light up where the tab would land.
+  void ShowDrop() {
+    if (!host_ || !waiting_) {
+      return;
+    }
+    drop_ = std::move(waiting_);
+    waiting_.reset();
+    TileSet set;
+    set.tabs.resize(drop_->with.size() + 1);
+    set.layout = drop_->layout;
+    Even(&set);
+    const std::vector<gfx::Rect> cells = Cells(set, PageRect());
+    if (drop_->place >= cells.size()) {
+      drop_.reset();
+      return;
+    }
+    if (!zone_) {
+      zone_ = host_->AddChildView(std::make_unique<TileDropZone>());
+    }
+    // Over the pages, which may have been added since.
+    host_->ReorderChildView(zone_, host_->children().size());
+    zone_->Show(cells[drop_->place], drop_->label);
+    FadeDraggedWindow(true);
+  }
+
+  void HideDrop() {
+    drop_timer_.Stop();
+    waiting_.reset();
+    drop_.reset();
+    if (zone_) {
+      zone_->SetVisible(false);
+    }
+    FadeDraggedWindow(false);
+  }
+
+  // The window the tab is being dragged in, which is on top of this one.
+  void RememberDraggedWindow(TabDragTarget::DragController& controller) {
+#if BUILDFLAG(IS_WIN)
+    dragged_window_ = nullptr;
+    const TabDragContext* context = controller.GetAttachedContext();
+    const views::Widget* widget = context ? context->GetWidget() : nullptr;
+    if (!widget || widget == widget_) {
+      return;
+    }
+    aura::Window* window = widget->GetNativeWindow();
+    if (window && window->GetHost()) {
+      dragged_window_ = window->GetHost()->GetAcceleratedWidget();
+    }
+#endif
+  }
+
+  // See-through while a place to land is lit, so the place shows; itself
+  // again after.
+  void FadeDraggedWindow(bool fade) {
+#if BUILDFLAG(IS_WIN)
+    if (fade == faded_) {
+      return;
+    }
+    faded_ = fade;
+    if (!dragged_window_ || !::IsWindow(dragged_window_)) {
+      faded_ = false;
+      return;
+    }
+    const LONG_PTR style = ::GetWindowLongPtr(dragged_window_, GWL_EXSTYLE);
+    if (fade) {
+      made_layered_ = !(style & WS_EX_LAYERED);
+      if (made_layered_) {
+        ::SetWindowLongPtr(dragged_window_, GWL_EXSTYLE,
+                           style | WS_EX_LAYERED);
+      }
+      ::SetLayeredWindowAttributes(dragged_window_, 0, kDraggedWindowAlpha,
+                                   LWA_ALPHA);
+    } else {
+      ::SetLayeredWindowAttributes(dragged_window_, 0, 255, LWA_ALPHA);
+      if (made_layered_) {
+        ::SetWindowLongPtr(dragged_window_, GWL_EXSTYLE,
+                           style & ~WS_EX_LAYERED);
+      }
+    }
+#endif
   }
 
   // A gap was dragged by `pixels`.
@@ -924,6 +1479,20 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   raw_ptr<views::View> outline_ = nullptr;
   std::vector<raw_ptr<TilePane>> panes_;
   std::vector<raw_ptr<TileDivider>> dividers_;
+  // One per tile of the set on screen, in its order.
+  std::vector<raw_ptr<TileHeader>> headers_;
+  // A tab dragged over the page: where it would land once the pointer has
+  // rested (`waiting_`), and where it would land now, lit up (`drop_`).
+  raw_ptr<TileDropZone> zone_ = nullptr;
+  std::optional<Landing> waiting_;
+  std::optional<Landing> drop_;
+  base::OneShotTimer drop_timer_;
+  base::OnceClosureList will_destroy_;
+#if BUILDFLAG(IS_WIN)
+  HWND dragged_window_ = nullptr;
+  bool faded_ = false;
+  bool made_layered_ = false;
+#endif
   // The pane of each tile of the set on screen; none for the active tab's.
   std::vector<raw_ptr<TilePane>> pane_of_;
   std::vector<TileSet> sets_;
@@ -931,6 +1500,8 @@ class Tiles : public TabStripModelObserver, public views::WidgetObserver {
   int shown_ = -1;
   // What MultiContentsView last had for the active tab's page.
   gfx::Rect area_;
+  // The same, also when no tiles are on screen.
+  gfx::Rect page_;
   // What the session file has for this window's tiles.
   std::string saved_;
   base::OneShotTimer save_timer_;
@@ -1111,6 +1682,19 @@ void ReleaseTile(content::WebContents* contents) {
   for (const auto& [browser, tiles] : All()) {
     tiles->Release(contents);
   }
+}
+
+TabDragTarget* TileDropTarget(BrowserView* browser_view,
+                              const gfx::Point& point_in_screen) {
+  if (!browser_view) {
+    return nullptr;
+  }
+  for (const auto& [browser, tiles] : All()) {
+    if (tiles->host() == browser_view->multi_contents_view()) {
+      return tiles->DropTargetAt(point_in_screen);
+    }
+  }
+  return nullptr;
 }
 
 gfx::Rect TileCell(const views::View* multi_contents_view,

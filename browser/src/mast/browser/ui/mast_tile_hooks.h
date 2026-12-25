@@ -3,8 +3,12 @@
 #ifndef MAST_BROWSER_UI_MAST_TILE_HOOKS_H_
 #define MAST_BROWSER_UI_MAST_TILE_HOOKS_H_
 
+#include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+
+class BrowserView;
+class TabDragTarget;
 
 namespace content {
 class WebContents;
@@ -30,6 +34,15 @@ void ReleaseTile(content::WebContents* contents);
 gfx::Rect TileCell(const views::View* multi_contents_view,
                    const gfx::Size& size,
                    const gfx::Rect& rect);
+
+
+// A tab is being dragged over `browser_view`'s window at `point_in_screen`,
+// outside its tab strip. Over the page the window's tiles take it: they light
+// up where the tab would land (left, right, top, bottom) and tile it there
+// when it is let go. Null anywhere else, or with "Drag tabs to tile and
+// stack" off, and Chromium carries on as it would.
+TabDragTarget* TileDropTarget(BrowserView* browser_view,
+                              const gfx::Point& point_in_screen);
 
 }  // namespace mast
 

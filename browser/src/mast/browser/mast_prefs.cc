@@ -86,6 +86,7 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterStringPref(kWorkspaceKeysPref, "ctrl+shift");
   registry->RegisterBooleanPref(kStacksAccordionPref, true);
   registry->RegisterBooleanPref(kSplitKeysPref, true);
+  registry->RegisterBooleanPref(kDragToArrangePref, true);
   registry->RegisterListPref(kPutAwayPref);
   registry->RegisterBooleanPref(kPutAwayCopiesPref, false);
   registry->RegisterDictionaryPref(kReadingCopiesPref);

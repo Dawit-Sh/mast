@@ -98,6 +98,7 @@ void MastSpacesHandler::RegisterMessages() {
   On("tabShow", &MastSpacesHandler::HandleTabShow);
   On("stacksAccordion", &MastSpacesHandler::HandleStacksAccordion);
   On("splitKeys", &MastSpacesHandler::HandleSplitKeys);
+  On("dragToArrange", &MastSpacesHandler::HandleDragToArrange);
   On("sleepMinutes", &MastSpacesHandler::HandleSleepMinutes);
   On("sleepRestored", &MastSpacesHandler::HandleSleepRestored);
   On("sleepOthers", &MastSpacesHandler::HandleSleepOthers);
@@ -115,6 +116,7 @@ void MastSpacesHandler::OnJavascriptAllowed() {
   for (const char* pref :
        {kContainersPref, kWorkspacesPref, kActiveWorkspacePref,
         kWorkspaceKeysPref, kStacksAccordionPref, kSplitKeysPref,
+        kDragToArrangePref,
         kPutAwayPref, kPutAwayCopiesPref}) {
     if (profile()->GetPrefs()->FindPreference(pref)) {
       prefs_.Add(pref, base::BindRepeating(&MastSpacesHandler::Send,
@@ -202,6 +204,7 @@ void MastSpacesHandler::Send() {
   state.Set("keys", prefs->GetString(kWorkspaceKeysPref));
   state.Set("accordion", prefs->GetBoolean(kStacksAccordionPref));
   state.Set("splitKeys", prefs->GetBoolean(kSplitKeysPref));
+  state.Set("dragToArrange", prefs->GetBoolean(kDragToArrangePref));
   const SleepCount sleeping = CountSleeping(p);
   state.Set("sleepMinutes", SleepMinutes());
   state.Set("sleepRestored", RestoredTabsWaitSetting());
@@ -483,6 +486,14 @@ void MastSpacesHandler::HandleSplitKeys(const base::ListValue& args) {
   AllowJavascript();
   if (const std::optional<bool> on = Bool(args, 0)) {
     profile()->GetPrefs()->SetBoolean(kSplitKeysPref, *on);
+  }
+  Send();
+}
+
+void MastSpacesHandler::HandleDragToArrange(const base::ListValue& args) {
+  AllowJavascript();
+  if (const std::optional<bool> on = Bool(args, 0)) {
+    profile()->GetPrefs()->SetBoolean(kDragToArrangePref, *on);
   }
   Send();
 }

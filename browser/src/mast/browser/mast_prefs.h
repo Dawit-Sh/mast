@@ -77,6 +77,10 @@ inline constexpr char kWorkspaceKeysPref[] = "mast.workspaces_keys";
 // keys are on.
 inline constexpr char kStacksAccordionPref[] = "mast.stacks.accordion";
 inline constexpr char kSplitKeysPref[] = "mast.split.keys";
+// Dragging a tab arranges tabs: let go at an edge of the page and it is tiled
+// there (mast_tiles.h); held over another tab until that one lights up, the
+// two become a stack (mast_stack_drag.h). On by default.
+inline constexpr char kDragToArrangePref[] = "mast.tabs.drag_to_arrange";
 
 // Tabs put away (mast/browser/ui/mast_put_away.h): the list, and whether an
 // offline copy of each page is kept with it. Two names side by side: a pref

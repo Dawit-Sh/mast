@@ -172,8 +172,8 @@ Menu rows: the ids are in `ui/mast_menu_ids.h`; the hooks that add and run them 
 | One row of tabs, address and menu | `ui/mast_one_row_toolbar`, `ui/mast_one_row_layout.h`, `ui/mast_tab_bar` |
 | Tab containers | `containers/`, `ui/mast_container_ui`, `ui/mast_container_chip` |
 | Workspaces | `ui/mast_workspaces`, `ui/mast_workspace_button` |
-| Tab stacks | `ui/mast_stacks` |
-| Split view (up to four) | `ui/mast_tiles` |
+| Tab stacks | `ui/mast_stacks`; stacking by holding a dragged tab over another: `ui/mast_stack_drag` |
+| Split view (up to four) | `ui/mast_tiles` (the tiles, the strip on each with "Untile", and the places a dragged tab can land), `ui/mast_tile_hooks.h` |
 | Tab sleeping and memory | `ui/mast_sleep` |
 | Putting tabs away as a list | `ui/mast_put_away` |
 | Workspaces and containers page | `webui/mast_spaces_handler`, `resources/spaces.html` |

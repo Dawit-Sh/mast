@@ -187,11 +187,16 @@
         <div class="t"><b>Split view and tile keys</b><span>The keys below. Off, split view and tiles still work from a tab's menu.</span></div>
         <button class="sw" id="st-keys" role="switch" aria-label="Split view and tile keys"></button>
       </div>
+      <div class="set">
+        <div class="t"><b>Drag tabs to tile and to stack</b><span>Drag a tab down onto the page and let go at an edge to tile it there. Hold a tab over another one until it lights up to stack the two. Off, a tab dragged to the page's edge makes a split view.</span></div>
+        <button class="sw" id="st-drag" role="switch" aria-label="Drag tabs to tile and to stack"></button>
+      </div>
     </div>
     <div class="box">
       <div class="box-h"><b>Stacks</b></div>
       <ul class="keys">
         <li><span>Make a stack from the tabs you selected</span><b>Right-click, Add tabs to new group</b></li>
+        <li><span>Stack two tabs</span><b>Hold one over the other until it lights up, let go</b></li>
         <li><span>Add a tab to a stack</span><b>Drag it onto the stack</b></li>
         <li><span>Open or fold a stack</span><b>Click its name</b></li>
         <li><span>Name it, or change its colour</span><b>Right-click its name</b></li>
@@ -204,16 +209,17 @@
         <li><span>One above the other</span><kbd>Ctrl F8</kbd></li>
         <li><span>Swap the two sides</span><kbd>Ctrl Shift F9</kbd></li>
         <li><span>Back to two tabs</span><kbd>Ctrl Shift F8</kbd></li>
-        <li><span>Split with a tab you already have</span><b>Drag it to the page's edge</b></li>
       </ul>
     </div>
     <div class="box">
       <div class="box-h"><b>Tiles</b></div>
       <ul class="keys">
+        <li><span>Tile a tab beside what is on screen</span><b>Drag it onto the page, let go at an edge</b></li>
         <li><span>Tile the tabs you selected, up to four</span><b>Right-click, Tile</b></li>
         <li><span>Side by side</span><kbd>Ctrl F9</kbd></li>
         <li><span>One above the other</span><kbd>Ctrl F8</kbd></li>
         <li><span>Grid</span><kbd>Ctrl F7</kbd></li>
+        <li><span>One tile back to a normal tab</span><b>Untile, on the strip above it</b></li>
         <li><span>Back to separate tabs</span><kbd>Ctrl Shift F8</kbd></li>
         <li><span>Resize</span><b>Drag the gap between two tiles</b></li>
       </ul>
@@ -661,7 +667,8 @@ function render() {
   $('#ws-keys-hint').textContent = mod
       ? mod + ' with 1 to 9 goes to a workspace, with . to the next one, with , to the one before.'
       : 'No keys switch workspaces. The new tab button\u2019s menu and this page still do.';
-  for (const [id, on] of [['st-accordion', state.accordion], ['st-keys', state.splitKeys]]) {
+  for (const [id, on] of [['st-accordion', state.accordion], ['st-keys', state.splitKeys],
+                          ['st-drag', state.dragToArrange]]) {
     $('#' + id).classList.toggle('on', on);
     $('#' + id).setAttribute('aria-checked', on);
   }
@@ -713,6 +720,7 @@ $('#ws-undo button').addEventListener('click', () => send('workspaceUndo'));
 for (const b of document.querySelectorAll('#ws-keys button')) b.addEventListener('click', () => send('workspaceKeys', b.dataset.v));
 $('#st-accordion').addEventListener('click', () => send('stacksAccordion', !state.accordion));
 $('#st-keys').addEventListener('click', () => send('splitKeys', !state.splitKeys));
+$('#st-drag').addEventListener('click', () => send('dragToArrange', !state.dragToArrange));
 for (const b of document.querySelectorAll('#mem-time button')) b.addEventListener('click', () => send('sleepMinutes', Number(b.dataset.v)));
 for (const b of document.querySelectorAll('#mem-max button')) b.addEventListener('click', () => send('sleepMaxAwake', Number(b.dataset.v)));
 $('#mem-restored').addEventListener('click', () => send('sleepRestored', !state.sleepRestored));

@@ -55,7 +55,7 @@ start themselves on `localhost`.
 | `mast-test-lib.mjs` | Shared: start, quit and kill the browser, talk to it, wait for something, write the report |
 | `container-test-server.py` | A small site that shows who is signed in, for telling containers apart |
 | `capture-window.ps1` | A picture of each of the browser's windows, without bringing them to the front |
-| `press-button.ps1` | Presses a button of the browser's own window by its words (a bar's button), the way a screen reader does |
+| `press-button.ps1` | Presses a button of the browser's own window by its words (a bar's button, "Untile" on a tile), the way a screen reader does, or counts them. No mouse, nothing brought to the front |
 
 ## Writing a test for something new
 
