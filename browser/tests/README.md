@@ -17,6 +17,23 @@ Options every test takes: `--exe <chrome.exe>` (default
 `C:\src\test-reports`, or the `DECK_TEST_OUT` environment variable), `--profile <folder>`,
 `--port <number>`, `--keep-open` to leave the browser up afterwards.
 
+## The installer
+
+The build folder is not what people get. Before an installer goes out, run it and test the
+installed copy with the same scripts:
+
+```
+out\Mast\mini_installer.exe --do-not-launch-chrome --verbose-logging --log-file=C:\src\logs\install.log
+node browser/tests/health-test.mjs --exe "%LOCALAPPDATA%\Deck\Application\chrome.exe"     # then the others
+"%LOCALAPPDATA%\Deck\Application\<version>\Installer\setup.exe" --uninstall --force-uninstall
+```
+
+It installs for the current user only, does not start the browser and does not make itself
+the default. Check afterwards that the default browser is still what it was. The installer
+leaves out files that sit in the build folder but are not needed (`libEGL.dll`,
+`libGLESv2.dll`, `mast-fonts` on Windows); its list is
+`chrome/installer/mini_installer/chrome.release`.
+
 Needs Node 22 or newer and Python 3. Windows only for now (the pictures and the button press
 use PowerShell). Nothing leaves the PC: the sites the tests visit are small servers they
 start themselves on `localhost`.
