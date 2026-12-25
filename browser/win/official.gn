@@ -1,0 +1,6 @@
+# Merged last by win/build.ps1 -Official (later files win): the release kind of build.
+# is_official_build turns on full optimisation and ThinLTO (the whole program optimised as
+# one piece); chrome_pgo_phase = 2 has the compiler read Chromium's profile of which code
+# runs hot. Both are what Chrome itself ships with.
+is_official_build = true
+chrome_pgo_phase = 2

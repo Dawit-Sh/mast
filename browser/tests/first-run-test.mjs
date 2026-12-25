@@ -306,7 +306,7 @@ async function main() {
     // The name before: an address written with it still opens the same page.
     {
       const old = await b.open('chrome://mast/spaces');
-      const same = await b.evaluate(old, `typeof window.mastSpaces === 'function'`);
+      const same = await until('the page at the old address', () => b.evaluate(old, `typeof window.mastSpaces === 'function'`), 20000).catch(() => false);
       const title = await b.evaluate(old, 'document.title');
       check('the old address (chrome://mast/spaces) still opens the page', same === true, `title "${title}"`);
       await b.send('Target.closeTarget', { targetId: old });

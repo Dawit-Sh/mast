@@ -81,11 +81,36 @@ Then test it: `node browser/tests/run.mjs` (see `browser/tests/README.md`).
   registry keys and file types, so it never mixes with a Chromium or Chrome on the same PC.
 - The icon in `src/overrides/` under `chrome/app/theme/chromium/win/`.
 
+## The optimised build
+
+`out\Mast` is the everyday build: it compiles fastest and is the one to test with. The build
+people should get is Chromium's "official" kind (link-time optimisation across the whole
+browser, and Chromium's own profile of what real use runs most), which goes in its own
+folder so the two never mix:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Official -Target mini_installer -Jobs 10
+```
+
+- The build is `C:\src\chromium\src\out\Official`. `-Official` adds `win/official.gn`
+  to the settings and fetches the two profiles an official build wants (Chromium's, 480 MB,
+  and V8's four files, 19 MB); nothing else differs.
+- It compiles everything again, with different settings, so the first one takes as long as
+  a first build and then some for the final link. Later ones only redo what changed, but
+  the final link is redone whole each time.
+- Only one build at a time: a build reads the source tree while it runs, so a second
+  `build.ps1` beside it (which copies `src/mast` in and applies the patches) would hand it
+  half old, half new files. Stop the first (`stop-build.ps1`), it goes on later where it
+  stopped.
+- Compare the two with `node browser/tests/measure.mjs` (see `browser/tests/README.md`):
+  run each build with nothing else busy, then `--compare` the two `.json` files.
+
 ## Known gaps
 
 - Updates: there is no updater on Windows yet. A new version is a new installer.
-- The build in `out\Mast` is not an optimised ("official") build: it is the one that
-  compiles fastest. An official build goes in its own folder and takes much longer.
+- The extensions that ship inside the browser (`browser/extensions/`) are built and
+  tested on Windows only. The Linux build script has the same step, but it has not been
+  run there yet. A build without the folder simply has no built-in ad blocker.
 - The installer is not signed, so Windows asks before running it.
 - The file icons for documents and PDFs are still Chromium's.
 

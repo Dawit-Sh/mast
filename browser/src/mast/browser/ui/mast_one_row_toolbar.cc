@@ -6,6 +6,7 @@
 #include <optional>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
 
@@ -29,6 +30,7 @@
 #include "mast/browser/mast_prefs.h"
 #include "mast/browser/mast_theme.h"
 #include "mast/browser/mast_wallpapers.h"
+#include "mast/browser/ui/mast_builtin_extensions.h"
 #include "mast/browser/ui/mast_container_chip.h"
 #include "mast/browser/ui/mast_container_ui.h"
 #include "mast/browser/ui/mast_shortcuts.h"
@@ -139,6 +141,11 @@ void OnBrowserWindowReady(BrowserWindowInterface* browser) {
   if (browser && browser->GetProfile()) {
     ApplyTheme(browser->GetProfile()->GetPrefs());
     HideBookmarksBar(browser->GetProfile()->GetPrefs());
+    // The night paintings take turns (mast_wallpapers.h); a window opening is
+    // one of the two moments the next one can come in.
+    RotateWallpaperIfDue(browser->GetProfile(), base::DoNothing());
+    // uBlock Origin, the ad blocker that ships inside the browser.
+    LoadBuiltInExtensions(browser->GetProfile());
     MaybeWelcome(browser);
   }
   // The user's Alt + letter shortcuts, in every normal window.

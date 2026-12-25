@@ -37,6 +37,19 @@ inline constexpr char kWelcomedPref[] = "mast.welcomed";
 // Which built-in picture is the wallpaper (mast_wallpapers.h); empty for an
 // uploaded one or none.
 inline constexpr char kWallpaperPresetPref[] = "mast.ntp.wallpaper_preset";
+// Whether the built-in ad blocker, uBlock Origin, is loaded
+// (mast/browser/ui/mast_builtin_extensions.h).
+inline constexpr char kAdBlockerPref[] = "mast.adblock.builtin";
+// Its button was put in the bar once (it starts there; taken off by hand it
+// stays off).
+inline constexpr char kAdBlockerPinnedPref[] = "mast.adblock.pinned_once";
+// The night paintings take turns (mast_wallpapers.h): whether they do, every
+// how many days, and when the picture last changed.
+inline constexpr char kWallpaperRotatePref[] = "mast.ntp.wallpaper_rotate";
+inline constexpr char kWallpaperRotateDaysPref[] =
+    "mast.ntp.wallpaper_rotate_days";
+inline constexpr char kWallpaperRotatedAtPref[] =
+    "mast.ntp.wallpaper_rotated_at";
 // Alt + letter shortcuts (the blocklist panel's Shortcuts tab, design C32): a
 // list of {"key": "N", "name": "NVIDIA stock", "url": "https://..."}. Each opens
 // its page in a new tab, in any window (mast/browser/ui/mast_shortcuts.h).

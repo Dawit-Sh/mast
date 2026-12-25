@@ -7,7 +7,9 @@
 // manager against a file server that misbehaves on purpose), health (crashes, the session
 // coming back, the connection ring), palette (the command palette, Ctrl+E), history
 // (the History page, Ctrl+H), notes (Markdown notes), reading (the reading list and
-// its copies), bookmarks (folders, tags, suggestions) and feeds (RSS and Atom). Each
+// its copies), bookmarks (folders, tags, suggestions), feeds (RSS and Atom), pictures
+// (the built-in paintings, their turns, the caption on the new tab page) and adblock
+// (uBlock Origin, built in: ad hosts never asked, ad boxes hidden). Each
 // writes a report (a .md file) with every check and what was seen. Needs Node 22+ and Python. Nothing leaves this PC.
 
 import { spawnSync } from 'node:child_process';
@@ -26,7 +28,7 @@ for (const name of ['exe', 'out']) {
   if (value(name)) pass.push(`--${name}`, value(name));
 }
 
-const tests = ['first-run', 'downloads', 'health', 'palette', 'history', 'notes', 'reading', 'bookmarks', 'feeds'].filter((t) => !only.length || only.includes(t));
+const tests = ['first-run', 'downloads', 'health', 'palette', 'history', 'notes', 'reading', 'bookmarks', 'feeds', 'pictures', 'adblock'].filter((t) => !only.length || only.includes(t));
 const results = [];
 for (const test of tests) {
   console.log(`\n=== ${test} ===`);

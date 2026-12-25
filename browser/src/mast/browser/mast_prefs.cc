@@ -73,6 +73,11 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
   registry->RegisterStringPref(kTabBarPref, "site");
   registry->RegisterBooleanPref(kWelcomedPref, false);
   registry->RegisterStringPref(kWallpaperPresetPref, std::string());
+  registry->RegisterBooleanPref(kAdBlockerPref, true);
+  registry->RegisterBooleanPref(kAdBlockerPinnedPref, false);
+  registry->RegisterBooleanPref(kWallpaperRotatePref, true);
+  registry->RegisterIntegerPref(kWallpaperRotateDaysPref, 2);
+  registry->RegisterTimePref(kWallpaperRotatedAtPref, base::Time());
   registry->RegisterListPref(kShortcutsPref);
 
   RegisterContainerPrefs(registry);

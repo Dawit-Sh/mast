@@ -7,6 +7,17 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A folder that ships with the browser (mast-wallpapers, mast-extensions, ...): beside the
+// browser in a build folder, in its version folder in an installed copy.
+export function shipped(exe, name) {
+  const here = path.dirname(exe);
+  let versions = [];
+  try {
+    versions = readdirSync(here, { withFileTypes: true }).filter((d) => d.isDirectory() && /^\d+\./.test(d.name)).map((d) => path.join(here, d.name));
+  } catch {}
+  return [here, ...versions].map((d) => path.join(d, name)).find((d) => existsSync(d)) || path.join(here, name);
+}
+
 export const two = (n) => String(n).padStart(2, '0');
 
 export const arg = (name, fallback) => {

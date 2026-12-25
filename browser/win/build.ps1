@@ -13,9 +13,15 @@ param(
     # Stop after `gn gen`: checks the patches and the configuration without compiling.
     [switch]$NoBuild,
     # How many compiles run at once (0: autoninja decides from the CPU).
-    [int]$Jobs = 0
+    [int]$Jobs = 0,
+    # The release kind of build: the whole program optimised as one piece (ThinLTO), guided
+    # by Chromium's own record of which code runs hot (PGO). It goes in its own folder,
+    # out\Official, so the everyday build in out\Mast stays as it is. Takes hours where the
+    # everyday build takes minutes, and its last link wants most of a 32 GB machine.
+    [switch]$Official
 )
 . "$PSScriptRoot\env.ps1" -Root $Root
+if ($Official) { $Out = Join-Path $S 'out\Official' }
 
 # The builder's Python scripts, run as on Linux (py.py says why).
 function Py { Run uv run --no-project --quiet python -X utf8 "$PSScriptRoot\py.py" @args }
@@ -110,7 +116,24 @@ Py "$M\remote\keep-mtimes.py" restore $S $mtimes
 New-Item -ItemType Directory -Force $Out | Out-Null
 $baseArgs = Join-Path $C 'mast-base-args.gn'
 Py "$M\remote\privacy-args.py" "$M\privacy.json" $baseArgs
-Py "$M\remote\merge-args.py" "$Out\args.gn" $baseArgs "$M\remote\args.gn" "$PSScriptRoot\args.gn"
+$argFiles = @($baseArgs, "$M\remote\args.gn", "$PSScriptRoot\args.gn")
+if ($Official) {
+    # The profile this Chromium version was tuned with (named in chrome\build\win64.pgo.txt),
+    # from Chromium's own storage, by Chromium's own script. sync.ps1 leaves it out
+    # (checkout_pgo_profiles) because only this kind of build reads it.
+    Say 'Profile data for the official build'
+    Retry 4 {
+        python3 "$S\tools\update_pgo_profiles.py" --target=win64 update `
+            --gs-url-base=chromium-optimization-profiles/pgo_profiles
+    }
+    # And V8's profile of its own built-in functions, by V8's script (the same hook in DEPS).
+    Retry 4 {
+        python3 "$S\v8\tools\builtins-pgo\download_profiles.py" download `
+            --depot-tools "$S\third_party\depot_tools" --check-v8-revision --quiet
+    }
+    $argFiles += "$PSScriptRoot\official.gn"
+}
+Py "$M\remote\merge-args.py" "$Out\args.gn" @argFiles
 Set-Location $S
 Say 'gn gen'
 Run gn gen $Out
@@ -132,6 +155,10 @@ foreach ($copy in @(@('mast-wallpapers', "$M\wallpapers\*.jpg"), @('mast-fonts',
     New-Item -ItemType Directory -Force $to | Out-Null
     Copy-Item $copy[1] $to
 }
+# The extensions that ship inside the browser (extensions/README.md): each release zip is
+# checked against its SHA-256 and unpacked.
+Say 'Bundled extensions'
+Py "$M\remote\build-extensions.py" "$M\extensions" "$Out\mast-extensions"
 $jobArgs = @(); if ($Jobs -gt 0) { $jobArgs = @('-j', "$Jobs") }
 
 # Preflight: compile Mast's own sources first, so a mistake there fails in minutes rather

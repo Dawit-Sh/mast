@@ -22,7 +22,9 @@
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "base/memory/weak_ptr.h"
 #include "base/files/file_path.h"
 #include "base/values.h"
@@ -66,6 +68,7 @@
 #include "mast/common/mast_features.h"
 #include "mast/common/mast_tab_bar_state.h"
 #include "mast/ui/color/mast_palette.h"
+#include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_service.h"
@@ -104,7 +107,11 @@ base::ListValue PresetsValue() {
     list.Append(base::DictValue()
                     .Set("id", p.id)
                     .Set("name", p.name)
-                    .Set("credit", p.credit));
+                    .Set("credit", WallpaperCredit(p))
+                    .Set("title", p.title)
+                    .Set("artist", p.artist)
+                    .Set("year", p.year)
+                    .Set("night", p.night));
   }
   return list;
 }
@@ -257,6 +264,7 @@ class MastHandler : public content::WebUIMessageHandler,
     On("clearWallpaper", &MastHandler::HandleClearWallpaper);
     On("setWallpaperTone", &MastHandler::HandleSetWallpaperTone);
     On("setWallpaperPreset", &MastHandler::HandleSetWallpaperPreset);
+    On("setWallpaperRotate", &MastHandler::HandleSetWallpaperRotate);
     On("setTabBar", &MastHandler::HandleSetTabBar);
     On("typeInAddressBar", &MastHandler::HandleTypeInAddressBar);
   }
@@ -265,8 +273,34 @@ class MastHandler : public content::WebUIMessageHandler,
     if (bookmarks_ && !observation_.IsObserving()) {
       observation_.Observe(bookmarks_.get());
     }
+    // The picture can change from somewhere else: Customize on another new
+    // tab page, or the night paintings taking turns (mast_wallpapers.h). The
+    // tab row follows by itself; this page must too, or it would keep the
+    // old picture under a tab row that shows the new one.
+    if (picture_watch_.IsEmpty()) {
+      picture_watch_.Init(profile_->GetPrefs());
+      picture_watch_.Add(kWallpaperPref,
+                         base::BindRepeating(&MastHandler::OnPictureChanged,
+                                             base::Unretained(this)));
+    }
   }
-  void OnJavascriptDisallowed() override { observation_.Reset(); }
+  void OnJavascriptDisallowed() override {
+    observation_.Reset();
+    picture_watch_.Reset();
+  }
+
+  // Posted, not sent at once: the picture's tone and name are set right
+  // after its version, and the page should get all three together.
+  void OnPictureChanged() {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<MastHandler> self) {
+                         if (self && self->IsJavascriptAllowed()) {
+                           self->SendState();
+                         }
+                       },
+                       weak_factory_.GetWeakPtr()));
+  }
 
   // bookmarks::BaseBookmarkModelObserver: the desktop is a bookmarks folder,
   // so any change (here, in the bookmark manager, or the star) repaints it.
@@ -596,6 +630,7 @@ class MastHandler : public content::WebUIMessageHandler,
     prefs->SetInteger(kWallpaperPref,
                       std::abs(prefs->GetInteger(kWallpaperPref)) + 1);
     prefs->SetString(kWallpaperPresetPref, std::string());  // the user's own
+    prefs->SetBoolean(kWallpaperRotatePref, false);  // and it stays
     if (!ApplyTheme(prefs)) {
       RepaintBrowser();  // same colours, new picture
     }
@@ -611,7 +646,17 @@ class MastHandler : public content::WebUIMessageHandler,
 
   // ["setWallpaperPreset", id]: one of Customize's built-in pictures.
   void HandleSetWallpaperPreset(const base::ListValue& args) {
-    UseWallpaperPreset(profile_, StringArg(args),
+    const std::string id = StringArg(args);
+    if (const WallpaperPreset* preset = FindWallpaperPreset(id)) {
+      PrefService* prefs = profile_->GetPrefs();
+      if (preset->night) {
+        // Its days start now, if the night paintings are taking turns.
+        prefs->SetTime(kWallpaperRotatedAtPref, base::Time::Now());
+      } else {
+        prefs->SetBoolean(kWallpaperRotatePref, false);  // this one stays
+      }
+    }
+    UseWallpaperPreset(profile_, id,
                        base::BindOnce(
                            [](base::WeakPtr<MastHandler> self, bool ok) {
                              if (self) {
@@ -621,9 +666,25 @@ class MastHandler : public content::WebUIMessageHandler,
                            weak_factory_.GetWeakPtr()));
   }
 
+  // ["setWallpaperRotate", days]: the night paintings take turns every so
+  // many days; 0 for never.
+  void HandleSetWallpaperRotate(const base::ListValue& args) {
+    const int days =
+        args.empty() ? 0 : static_cast<int>(args[0].GetIfDouble().value_or(0));
+    SetWallpaperRotation(profile_, days,
+                         base::BindOnce(
+                             [](base::WeakPtr<MastHandler> self) {
+                               if (self) {
+                                 self->SendState();
+                               }
+                             },
+                             weak_factory_.GetWeakPtr()));
+  }
+
   void HandleClearWallpaper(const base::ListValue& args) {
     PrefService* prefs = profile_->GetPrefs();
     prefs->SetString(kWallpaperPresetPref, std::string());
+    prefs->SetBoolean(kWallpaperRotatePref, false);
     prefs->SetInteger(kWallpaperPref,
                       -std::abs(prefs->GetInteger(kWallpaperPref)));
     if (!ApplyTheme(prefs)) {
@@ -824,6 +885,12 @@ class MastHandler : public content::WebUIMessageHandler,
                        profile_->GetPrefs()->GetString(kTabBarPref))
                   .Set("preset",
                        profile_->GetPrefs()->GetString(kWallpaperPresetPref))
+                  // Every how many days the night paintings take turns; 0
+                  // while they don't.
+                  .Set("rotate",
+                       WallpaperRotates(profile_->GetPrefs())
+                           ? WallpaperRotationDays(profile_->GetPrefs())
+                           : 0)
                   .Set("presets", PresetsValue()));
     state.Set("palettes", PalettesValue());
     state.Set("shortcuts",
@@ -838,6 +905,7 @@ class MastHandler : public content::WebUIMessageHandler,
   base::ScopedObservation<bookmarks::BookmarkModel,
                           bookmarks::BookmarkModelObserver>
       observation_{this};
+  PrefChangeRegistrar picture_watch_;
   base::WeakPtrFactory<MastHandler> weak_factory_{this};
 };
 
@@ -892,6 +960,7 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
       }),
       base::BindRepeating(
           [](bool as_new_tab, PrefService* prefs,
+             base::WeakPtr<Profile> profile,
              const base::FilePath& wallpaper, const std::string& request,
              content::WebUIDataSource::GotDataCallback callback) {
             const std::string path = PagePath(request);
@@ -917,7 +986,8 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
               }
               base::ThreadPool::PostTaskAndReplyWithResult(
                   FROM_HERE, kFileTraits,
-                  base::BindOnce(&ReadWallpaper, WallpaperPresetPath(*preset)),
+                  base::BindOnce(&ReadWallpaper,
+                                 WallpaperPresetThumbPath(*preset)),
                   std::move(callback));
               return;
             }
@@ -928,7 +998,8 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
                   FindWallpaperPreset(prefs->GetString(kWallpaperPresetPref));
               std::move(callback).Run(base::MakeRefCounted<base::RefCountedString>(
                   WelcomePageHtml(std::max(0, prefs->GetInteger(kWallpaperPref)),
-                                  preset ? preset->credit : "")));
+                                  preset ? WallpaperCredit(*preset)
+                                         : std::string())));
               return;
             }
             // Workspaces and containers (chrome://mast/spaces).
@@ -994,16 +1065,40 @@ MastUI::MastUI(content::WebUI* web_ui, std::string_view host)
                       PalettePageHtml()));
               return;
             }
-            // New tabs open the desktop; chrome://mast is the full blocklist.
-            std::move(callback).Run(base::MakeRefCounted<base::RefCountedString>(
-                as_new_tab ? DesktopPageHtml(std::max(
-                                 0, prefs->GetInteger(kWallpaperPref)),
-                                 WallpaperTop(),
-                                 prefs->GetString(kWallpaperTonePref) == "light")
-                           : StartPageHtml(false)));
+            // chrome://mast is the full blocklist.
+            if (!as_new_tab) {
+              std::move(callback).Run(
+                  base::MakeRefCounted<base::RefCountedString>(
+                      StartPageHtml(false)));
+              return;
+            }
+            // New tabs open the desktop. This is where the night paintings
+            // take turns (mast_wallpapers.h): before the page is made, so a
+            // new tab opens on the new picture and it never changes under
+            // the reader.
+            RotateWallpaperIfDue(
+                profile.get(),
+                base::BindOnce(
+                    [](base::WeakPtr<Profile> profile,
+                       content::WebUIDataSource::GotDataCallback callback) {
+                      if (!profile) {
+                        std::move(callback).Run(nullptr);
+                        return;
+                      }
+                      PrefService* prefs = profile->GetPrefs();
+                      std::move(callback).Run(
+                          base::MakeRefCounted<base::RefCountedString>(
+                              DesktopPageHtml(
+                                  std::max(0,
+                                           prefs->GetInteger(kWallpaperPref)),
+                                  WallpaperTop(),
+                                  prefs->GetString(kWallpaperTonePref) ==
+                                      "light")));
+                    },
+                    profile, std::move(callback)));
           },
           as_new_tab, base::Unretained(profile->GetPrefs()),
-          WallpaperPath(profile)));
+          profile->GetWeakPtr(), WallpaperPath(profile)));
   web_ui->AddMessageHandler(std::make_unique<MastHandler>(profile));
   // On the new tab page too: its search button opens the palette.
   web_ui->AddMessageHandler(std::make_unique<MastPaletteHandler>());

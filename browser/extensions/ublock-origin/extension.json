@@ -1,0 +1,10 @@
+{
+  "name": "uBlock Origin",
+  "version": "1.78.2",
+  "zip": "uBlock0_1.78.2.chromium.zip",
+  "sha256": "2473a5c2dea1258df5e509a0ae952d605c970ceaa22170e9e6e3e01fd97a8863",
+  "root": "uBlock0.chromium",
+  "folder": "ubo",
+  "id": "hfncgbhoeddjfdjocjbffdmnfkoogjbe",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2W0q/SwVlT3kR2qXMJeSdgo0W2ivIN6niJ7f/+MyYYKYuqwMe40ygTQB+H74duxi222V3X6tEceXSWvs9xdNZH5gPsXjiHt6qxJvSD83V7MpqLgMQatnAI2RoUp0oqODwDlQaaeZYySECX/10zMN0bli+G3vfD9b6MBOUyFqxnmAg31gltyndZgGP/0wbaG9UnHKYvHMq5R0DJ6sQ4778OzijWtAdhPMq9dQHP6jRO5NYFkTkW0uuiU/ZktqL5UqAoWOHgVE0NeYgQ9XyuPpHXkcTBUlf7S8GomHhgc6X5yehZ/Aenn4i/sVA3AlOHnTjd7IrMxxdM4opJctczhfvwIDAQAB"
+}

@@ -41,12 +41,14 @@ diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/
      "//base",
      "//chrome/browser:browser_process",
      "//chrome/browser:global_features",
-@@ -66,6 +77,46 @@
+@@ -66,6 +77,48 @@
        "create_browser_window_non_android.cc",
        "desktop_browser_window_capabilities.cc",
        "embedder_browser_window_features.cc",
 +      "//mast/browser/ui/mast_one_row_toolbar.cc",
 +      "//mast/browser/ui/mast_one_row_toolbar.h",
++      "//mast/browser/ui/mast_builtin_extensions.cc",
++      "//mast/browser/ui/mast_builtin_extensions.h",
 +      "//mast/browser/ui/mast_tab_bar.cc",
 +      "//mast/browser/ui/mast_tab_bar.h",
 +      "//mast/browser/ui/mast_shortcuts.cc",

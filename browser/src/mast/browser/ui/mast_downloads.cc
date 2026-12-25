@@ -510,7 +510,6 @@ class Keeper : public base::SupportsUserData::Data,
   }
 
   const raw_ptr<Profile> profile_;
-  download::AllDownloadItemNotifier notifier_;
   std::map<std::string, Retry> retries_;
   // Downloads to be paused once that is safe (TooEarlyToPause): to wait in
   // the queue, and because the user asked.
@@ -520,6 +519,12 @@ class Keeper : public base::SupportsUserData::Data,
   bool fill_posted_ = false;
   bool observing_network_ = false;
   base::WeakPtrFactory<Keeper> weak_factory_{this};
+  // Last, after even the factory: when the browser's list of downloads is
+  // already loaded, the notifier calls OnManagerInitialized from its own
+  // constructor, and that uses everything above. (Built first, it ran on a
+  // timer and sets that did not exist yet: a crash at start, seen when a
+  // restored window opened after the list had loaded.) Also the first to go.
+  download::AllDownloadItemNotifier notifier_;
 };
 
 // How many connections download `guid` may use, asked by Chromium when the

@@ -6,6 +6,9 @@ Each edit asserts its anchor is found exactly once, so a Chromium upgrade that
 moves code fails loudly here instead of silently producing a broken patch.
 """
 import json, os, re, shutil, subprocess, sys, tempfile, uuid
+import base64
+import hashlib
+import importlib.util
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import product  # the browser's name and addresses, read from src/mast/common/mast_product.h
@@ -804,6 +807,7 @@ edit(R, "chrome/browser/ui/browser_window/internal/embedder_browser_window_featu
 edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(add_dep(once(t,
     '      "embedder_browser_window_features.cc",\n',
     '      "embedder_browser_window_features.cc",\n      "//mast/browser/ui/mast_one_row_toolbar.cc",\n      "//mast/browser/ui/mast_one_row_toolbar.h",\n'
+    '      "//mast/browser/ui/mast_builtin_extensions.cc",\n      "//mast/browser/ui/mast_builtin_extensions.h",\n'
     '      "//mast/browser/ui/mast_tab_bar.cc",\n      "//mast/browser/ui/mast_tab_bar.h",\n'
     '      "//mast/browser/ui/mast_shortcuts.cc",\n      "//mast/browser/ui/mast_shortcuts.h",\n'
     '      "//mast/browser/ui/mast_widevine.cc",\n      "//mast/browser/ui/mast_widevine.h",\n'
@@ -1338,6 +1342,40 @@ def windows_identity(t):
     return t
 edit(N, "chrome/install_static/chromium_install_modes.h", windows_identity)
 
+# The extensions that ship inside the browser (extensions/README.md). The installer's list
+# takes no folders inside folders, so each folder of an extension gets its own line, and each
+# file without a dot in its name too ("*.*" does not match it). remote/build-extensions.py
+# reads the same zip to unpack it, so the list and the files can't disagree.
+_spec = importlib.util.spec_from_file_location("build_extensions", os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "build-extensions.py"))
+build_extensions = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build_extensions)
+EXTENSIONS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "extensions")
+
+
+def bundled_extension_lines():
+    out = []
+    for folder, sub, dotless in build_extensions.listing(EXTENSIONS_DIR):
+        here = "\\".join(["mast-extensions", folder] + (sub.split("/") if sub else []))
+        out.append(f"{here}\\*.*: %(VersionDir)s\\{here}\\\n")
+        out += [f"{here}\\{name}: %(VersionDir)s\\{here}\\\n" for name in dotless]
+    return "".join(out)
+
+
+def bundled_extension_id(folder):
+    """The id of a bundled extension, checked against its key and the one Mast's code names."""
+    for _, spec in build_extensions.extensions(EXTENSIONS_DIR):
+        if spec["folder"] == folder:
+            header = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "mast",
+                                       "browser", "ui", "mast_builtin_extensions.h"), encoding="utf-8").read()
+            assert f'"{spec["id"]}"' in header, f"mast_builtin_extensions.h does not name {spec['id']}"
+            digest = hashlib.sha256(base64.b64decode(spec["key"])).hexdigest()[:32]
+            made = "".join(chr(ord("a") + int(c, 16)) for c in digest)
+            assert made == spec["id"], f"extension.json: the key gives {made}, not {spec['id']}"
+            return spec["id"]
+    raise AssertionError(f"no bundled extension in {folder}")
+
+
 # The installer also packs the folders Mast reads from beside itself (the feeds and
 # Customize's pictures; win/build.ps1 puts them in the build folder before the installer
 # is made).
@@ -1346,7 +1384,8 @@ edit(N, "chrome/installer/mini_installer/chrome.release", lambda t: once(t,
     'locales\\*.pak: %(VersionDir)s\\Locales\n'
     '#\n# Mast: read from beside the browser (mast_feeds.cc, mast_wallpapers.cc).\n#\n'
     'mast-feeds\\*.*: %(VersionDir)s\\mast-feeds\\\n'
-    'mast-wallpapers\\*.*: %(VersionDir)s\\mast-wallpapers\\\n'))
+    'mast-wallpapers\\*.*: %(VersionDir)s\\mast-wallpapers\\\n'
+    + bundled_extension_lines()))
 
 # ---------------------------------------------------------------- containers, workspaces
 # One patch for tab containers (mast/browser/containers), workspaces
@@ -1761,6 +1800,23 @@ edit(L, "chrome/browser/ui/chrome_pages.cc", lambda t: once(t,
     '  ShowSingletonTabIgnorePathOverwriteNTP(browser, GURL(kChromeUIBookmarksURL));\n',
     '  ShowSingletonTabIgnorePathOverwriteNTP(\n'
     f'      browser, GURL("chrome://{product.HOST}/bookmarks"));  // Mast\n'))
+
+# Extensions written the old way (Manifest V2) stay on. Chromium turns every one of them off
+# and refuses to install or enable one; uBlock Origin, the ad blocker Deck leans on, is
+# written that way, so the answer to "should they be off?" is no.
+edit(L, "extensions/browser/manifest_v2_handler.cc", lambda t: once(t,
+    '    return false;\n  }\n\n  return true;\n}\n\n}  // namespace\n',
+    '    return false;\n  }\n\n  return false;  // Mast: Manifest V2 extensions stay on\n}\n\n}  // namespace\n'))
+
+# uBlock Origin ships inside the browser as a built-in extension (extensions/README.md,
+# mast/browser/ui/mast_builtin_extensions.cc); Chromium only loads the built-in extensions
+# this list names.
+edit(L, "chrome/browser/extensions/component_extensions_allowlist/allowlist.cc", lambda t: once(t,
+    'bool IsComponentExtensionAllowlisted(const std::string& extension_id) {\n'
+    '  constexpr auto kAllowed = base::MakeFixedFlatSet<std::string_view>({\n',
+    'bool IsComponentExtensionAllowlisted(const std::string& extension_id) {\n'
+    '  constexpr auto kAllowed = base::MakeFixedFlatSet<std::string_view>({\n'
+    f'      "{bundled_extension_id("ubo")}",  // Mast: uBlock Origin\n'))
 
 os.makedirs(WORK, exist_ok=True)
 json.dump(EDITS, open(os.path.join(WORK, "edits.json"), "w"), indent=1)

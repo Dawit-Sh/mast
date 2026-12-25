@@ -167,7 +167,7 @@ body.wall.light .customize:hover { background: rgb(255 255 255/.7); }
 .tone button:hover { color: var(--text); }
 .tone button.on { background: var(--pressed); color: var(--text); font-weight: 600; }
 .cz .sub { margin: 0 0 20px; color: var(--text-3); font-size: 12px; }
-dialog.cz { width: 400px; padding: 18px 20px 20px; }
+dialog.cz { width: 400px; max-height: calc(100vh - 32px); padding: 18px 20px 20px; overflow-y: auto; }
 .cz header { display: flex; align-items: center; justify-content: space-between; margin: 0 -6px 14px 0; }
 .cz header h3 { margin: 0; }
 .cz h4 { margin: 0 0 10px; color: var(--text-2); font-size: 12px; font-weight: 600; }
@@ -192,6 +192,24 @@ dialog.cz { width: 400px; padding: 18px 20px 20px; }
 .bgs.own { grid-template-columns: repeat(3, 1fr); margin-bottom: 6px; }
 .bgs.own button { aspect-ratio: auto; height: 34px; }
 .credit { margin: 0 0 20px; color: var(--text-3); font-size: 11px; }
+/* Fifteen built-in pictures: small tiles, five to a row; a tile's name is its tooltip,
+   and the one picked is named in full under them. */
+.bgs.presets { grid-template-columns: repeat(5, 1fr); }
+.tone.four { grid-template-columns: repeat(4, 1fr); }
+/* The painting and its painter, bottom left, in the page's own font, for a built-in
+   picture. It is only read: clicks go through it. Left of the dock, so it shows on a
+   window wide enough to keep the two apart. */
+.art { position: fixed; left: 48px; bottom: 24px; z-index: 1; display: flex; flex-direction: column; gap: 2px;
+  max-width: min(340px, calc(50vw - 292px)); color: #f2f2f2; text-shadow: 0 1px 6px rgb(0 0 0/.55);
+  pointer-events: none; opacity: 0; transition: opacity .25s ease-out; }
+.art.shown { opacity: 1; }
+.art b, .art span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.art b { font-size: 13px; font-weight: 600; }
+.art span { color: rgb(242 242 242/.82); font-size: 12px; }
+body.light .art { color: #141414; text-shadow: 0 1px 4px rgb(255 255 255/.55); }
+body.light .art span { color: #3d3d3d; }
+@media (max-width: 1100px) { .art { display: none; } }
+@media (prefers-reduced-motion: reduce) { .art { transition: none; } }
 /* Tab bar on websites (design C23): each choice shows a tiny window on a light
    website, so the difference is visible before picking. */
 .bars { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
@@ -229,6 +247,7 @@ dialog.cz { width: 400px; padding: 18px 20px 20px; }
 </head>
 <body>
 <div id="wall" aria-hidden="true"></div>
+<div class="art" id="art"><b></b><span></span></div>
 <main class="desk">
   <section class="apps" id="apps" aria-label="Saved sites"></section>
 </main>
@@ -254,6 +273,7 @@ dialog.cz { width: 400px; padding: 18px 20px 20px; }
   <div class="bgs presets" id="czPresets"></div>
   <div class="bgs own" id="czBgs"></div>
   <p class="credit" id="czCredit"></p>
+  <div id="czRotate"></div>
   <div id="czTone"></div>
   <div id="czBar"></div>
   <h4>Colors</h4>
@@ -413,6 +433,16 @@ function applyWallpaper(v) {
   }
 }
 applyWallpaper(wallpaper);
+// The painting and its painter, bottom left, when the picture is a built-in one.
+function renderArt() {
+  const t = (state && state.theme) || {};
+  const p = wallpaper ? (t.presets || []).find((x) => x.id === t.preset) : null;
+  const el = document.getElementById('art');
+  if (!p || !p.title) { el.classList.remove('shown'); return; }
+  el.querySelector('b').textContent = p.title;
+  el.querySelector('span').textContent = p.year ? `${p.artist}, ${p.year}` : p.artist;
+  el.classList.add('shown');
+}
 function applyTone(t) {
   tone = t === "light" ? "light" : "dark";
   document.body.classList.toggle("light", tone === "light");
@@ -440,7 +470,7 @@ function renderCustomize() {
   const preset = wallpaper ? (t.preset || '') : '';
   const own = wallpaper && !preset;
   document.getElementById('czPresets').innerHTML = presets.map((p) =>
-    `<button data-preset="${esc(p.id)}" class="${preset === p.id ? 'on' : ''}" aria-pressed="${preset === p.id}"><i style="background-image:url(preset-${esc(p.id)}.jpg)"></i>${esc(p.name)}</button>`).join('');
+    `<button data-preset="${esc(p.id)}" class="${preset === p.id ? 'on' : ''}" aria-pressed="${preset === p.id}" aria-label="${esc(p.name)}" title="${esc(p.name)}"><i style="background-image:url(preset-${esc(p.id)}.jpg)"></i></button>`).join('');
   document.getElementById('czBgs').innerHTML =
     `<button data-bg="none" class="${wallpaper ? '' : 'on'}" aria-pressed="${!wallpaper}">None</button>` +
     (own ? `<button data-bg="image" class="on" aria-pressed="true" aria-label="Your image" style="background-image:url(wallpaper-${wallpaper}.jpg)"></button>` : '') +
@@ -450,6 +480,12 @@ function renderCustomize() {
   const credit = document.getElementById('czCredit');
   credit.textContent = shown ? shown.credit : '';
   credit.hidden = !shown;
+  // The night paintings take turns: never, or every so many days.
+  const rot = t.rotate || 0;
+  document.getElementById('czRotate').innerHTML = `<h4>Change the painting</h4>
+    <div class="tone four">${[[0, 'Never'], [1, 'Daily'], [2, '2 days'], [7, 'Weekly']].map(([d, label]) =>
+      `<button data-rotate="${d}" class="${rot === d ? 'on' : ''}" aria-pressed="${rot === d}">${label}</button>`).join('')}</div>
+    <p class="sub">${rot ? 'The night paintings take turns.' : 'Pick how often, and the night paintings take turns.'}</p>`;
   // Dark or Light only means something with a picture: it sets the text and
   // icons on it (tab row included) to light or dark.
   document.getElementById('czTone').innerHTML = !wallpaper ? '' : `<h4>Image</h4>
@@ -519,6 +555,7 @@ window.mastState = (s) => {
   if (s.theme && s.theme.tone && s.theme.tone !== tone) applyTone(s.theme.tone);
   if (s.theme && s.theme.wallpaperTop && s.theme.wallpaperTop !== wallTop) { wallTop = s.theme.wallpaperTop; layoutWallpaper(); }
   if (s.theme && Math.max(0, s.theme.wallpaper) !== wallpaper) { czBusy = false; applyWallpaper(s.theme.wallpaper); }
+  renderArt();
   // The blocklist panel shows its own toasts for its own requests.
   const handled = MastBlocklist.update(s);
   const r = s.result || {};
@@ -601,6 +638,7 @@ document.addEventListener('click', (e) => {
   if (t.id === 'find') { t.blur(); return chrome.send('paletteShow', []); }
   if (t.id === 'customize') { document.getElementById('czDialog').showModal(); return renderCustomize(); }
   if (t.id === 'czClose') return document.getElementById('czDialog').close();
+  if (t.dataset.rotate) return chrome.send('setWallpaperRotate', [Number(t.dataset.rotate)]);
   if (t.dataset.preset) return chrome.send('setWallpaperPreset', [t.dataset.preset]);
   if (t.dataset.bg === 'none') return wallpaper && chrome.send('clearWallpaper');
   if (t.dataset.bg === 'upload') return document.getElementById('czFile').click();

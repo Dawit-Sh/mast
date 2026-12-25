@@ -334,6 +334,12 @@ void MastDownloadsHandler::SendWaiting() {
 
 void MastDownloadsHandler::OnManagerInitialized(
     content::DownloadManager* manager) {
+  // Called from the notifier's own constructor when the list is already
+  // loaded: `notifier_` is not set yet then, and the page asks for the list
+  // itself right after.
+  if (!notifier_) {
+    return;
+  }
   SendAll();
 }
 
