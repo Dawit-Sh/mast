@@ -134,6 +134,112 @@ void Even(TileSet* set) {
   }
 }
 
+// How `set` is laid out in fact: two tiles as a grid are two columns.
+TileLayout Shape(const TileSet& set) {
+  return set.layout == TileLayout::kGrid && set.tabs.size() <= 2
+             ? TileLayout::kColumns
+             : set.layout;
+}
+
+// `set` is `before` with a tile more or a tile less: its gaps, so that the
+// tiles that stay keep the sizes they were given as far as the new
+// arrangement has a place for them. Where it has none, every tile the same
+// size. `set`'s tabs are in the order they are shown in.
+//  - Columns stay columns, rows stay rows: the tiles that stay keep their
+//    shares of what a new tile leaves, or share out what a gone tile left.
+//  - A grid stays a grid (three tiles and four): both gaps stay.
+//  - Two side by side get a third below them: the gap between the two stays.
+//  - Two, one above the other, get a third beside the upper one: the gap
+//    between the rows stays.
+//  - A grid down to the two tiles of one row: the gap between them stays.
+void Carry(const TileSet& before, TileSet* set) {
+  Even(set);
+  const size_t count = set->tabs.size();
+  const size_t count_before = before.tabs.size();
+  if (count < 2 || count_before < 2) {
+    return;
+  }
+  const TileLayout was = Shape(before);
+  const TileLayout now = Shape(*set);
+  const auto place_before = [&](const tabs::TabHandle& handle) {
+    const auto it = std::ranges::find(before.tabs, handle);
+    return it == before.tabs.end()
+               ? -1
+               : static_cast<int>(it - before.tabs.begin());
+  };
+  if (was == TileLayout::kGrid && now == TileLayout::kGrid) {
+    if (before.at.size() == 2) {
+      set->at = before.at;
+    }
+    return;
+  }
+  if (now == TileLayout::kGrid) {
+    if (count_before != 2 || count != 3 || before.at.size() != 1) {
+      return;
+    }
+    if (was == TileLayout::kColumns && set->tabs[0] == before.tabs[0] &&
+        set->tabs[1] == before.tabs[1]) {
+      set->at[0] = before.at[0];
+    } else if (was == TileLayout::kRows && set->tabs[2] == before.tabs[1] &&
+               (set->tabs[0] == before.tabs[0] ||
+                set->tabs[1] == before.tabs[0])) {
+      set->at[1] = before.at[0];
+    }
+    return;
+  }
+  if (was == TileLayout::kGrid) {
+    if (now == TileLayout::kColumns && count == 2 && before.at.size() == 2) {
+      const int first = place_before(set->tabs[0]);
+      const int second = place_before(set->tabs[1]);
+      if ((first == 0 && second == 1) || (first == 2 && second == 3)) {
+        set->at = {before.at[0]};
+      }
+    }
+    return;
+  }
+  if (was != now || before.at.size() + 1 != count_before) {
+    return;
+  }
+  // A line stays a line. What each tile had of it.
+  std::vector<double> had;
+  double from = 0.0;
+  for (size_t i = 0; i < count_before; ++i) {
+    const double to = i < before.at.size() ? before.at[i] : 1.0;
+    had.push_back(std::max(0.0, to - from));
+    from = to;
+  }
+  std::vector<double> share(count, -1.0);
+  double kept = 0.0;
+  size_t fresh = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const int place = place_before(set->tabs[i]);
+    if (place < 0) {
+      ++fresh;
+    } else {
+      share[i] = had[place];
+      kept += share[i];
+    }
+  }
+  if (fresh == count || kept <= 0.0) {
+    return;
+  }
+  // A new tile gets what an even tile would; the others share the rest as
+  // they shared the whole. None ends up under half an even tile.
+  const double even = 1.0 / count;
+  const double rest = 1.0 - even * fresh;
+  double total = 0.0;
+  for (double& one : share) {
+    one = std::max(one < 0.0 ? even : one / kept * rest, even / 2);
+    total += one;
+  }
+  set->at.clear();
+  double sum = 0.0;
+  for (size_t i = 0; i + 1 < count; ++i) {
+    sum += share[i] / total;
+    set->at.push_back(sum);
+  }
+}
+
 // `count` pieces of `length` starting at `origin`, kGap apart, cut at `at`.
 // Each is {start, size}.
 std::vector<std::pair<int, int>> Pieces(int origin,
@@ -672,19 +778,37 @@ class Tiles : public TabStripModelObserver,
         model->RemoveSplit(*split);
       }
     }
+    // The tiles two or more of them were in are the tiles that grow (or
+    // shrink) into the new ones: their sizes are carried over.
+    std::optional<TileSet> grown;
+    size_t most = 1;
     for (TileSet& set : sets_) {
-      const size_t before = set.tabs.size();
+      const TileSet before = set;
       std::erase_if(set.tabs, [&](const tabs::TabHandle& handle) {
         return std::ranges::contains(handles, handle);
       });
-      if (set.tabs.size() != before) {
-        Even(&set);
+      const size_t taken = before.tabs.size() - set.tabs.size();
+      if (taken == 0) {
+        continue;
       }
+      if (taken > most) {
+        most = taken;
+        grown = before;
+      }
+      Carry(before, &set);
     }
     TileSet set;
     set.tabs = handles;
+    // In tab strip order, which is the order they are shown in.
+    std::ranges::sort(set.tabs, {}, [&](const tabs::TabHandle& handle) {
+      return model->GetIndexOfTab(handle.Get());
+    });
     set.layout = layout;
-    Even(&set);
+    if (grown) {
+      Carry(*grown, &set);
+    } else {
+      Even(&set);
+    }
     sets_.push_back(std::move(set));
     // One of them is in front, so the tiles are on screen.
     tabs::TabInterface* active = model->GetActiveTab();
@@ -727,10 +851,11 @@ class Tiles : public TabStripModelObserver,
     if (set < 0) {
       return false;
     }
+    const TileSet before = sets_[set];
     std::erase_if(sets_[set].tabs, [&](const tabs::TabHandle& handle) {
       return handle.Get() == tab;
     });
-    Even(&sets_[set]);
+    Carry(before, &sets_[set]);
     Update();
     return true;
   }
@@ -967,7 +1092,7 @@ class Tiles : public TabStripModelObserver,
   void Validate() {
     TabStripModel* model = browser_->GetTabStripModel();
     for (TileSet& set : sets_) {
-      const size_t before = set.tabs.size();
+      const TileSet before = set;
       std::erase_if(set.tabs, [&](const tabs::TabHandle& handle) {
         const tabs::TabInterface* tab = handle.Get();
         const int index =
@@ -975,12 +1100,13 @@ class Tiles : public TabStripModelObserver,
         return index == TabStripModel::kNoTab ||
                model->GetSplitForTab(index).has_value();
       });
-      if (set.tabs.size() != before) {
-        Even(&set);
-      }
       std::ranges::sort(set.tabs, {}, [&](const tabs::TabHandle& handle) {
         return model->GetIndexOfTab(handle.Get());
       });
+      // The tiles that stay keep their sizes.
+      if (set.tabs.size() != before.tabs.size()) {
+        Carry(before, &set);
+      }
     }
     std::erase_if(sets_,
                   [](const TileSet& set) { return set.tabs.size() < 2; });
@@ -1348,10 +1474,22 @@ class Tiles : public TabStripModelObserver,
     }
     drop_ = std::move(waiting_);
     waiting_.reset();
+    // The tiles as they would be: the dragged tab, which is no tab of this
+    // window yet, at its place among the others, and the others the sizes
+    // they would keep.
     TileSet set;
-    set.tabs.resize(drop_->with.size() + 1);
+    set.tabs = drop_->with;
+    set.tabs.insert(
+        set.tabs.begin() + std::min(drop_->place, set.tabs.size()),
+        tabs::TabHandle());
     set.layout = drop_->layout;
-    Even(&set);
+    const int from =
+        drop_->with.empty() ? -1 : SetOf(drop_->with.front().Get());
+    if (from >= 0) {
+      Carry(sets_[from], &set);
+    } else {
+      Even(&set);
+    }
     const std::vector<gfx::Rect> cells = Cells(set, PageRect());
     if (drop_->place >= cells.size()) {
       drop_.reset();

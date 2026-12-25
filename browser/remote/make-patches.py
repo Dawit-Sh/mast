@@ -827,6 +827,7 @@ edit(R, "chrome/browser/ui/browser_window/internal/BUILD.gn", lambda t: add_dep(
     '      "//mast/browser/ui/mast_stacks.cc",\n      "//mast/browser/ui/mast_stacks.h",\n'
     '      "//mast/browser/ui/mast_tile_hooks.h",\n'
     '      "//mast/browser/ui/mast_tiles.cc",\n      "//mast/browser/ui/mast_tiles.h",\n'
+    '      "//mast/browser/ui/mast_window_drag.cc",\n      "//mast/browser/ui/mast_window_drag.h",\n'
     '      "//mast/browser/ui/mast_workspace_button.cc",\n      "//mast/browser/ui/mast_workspace_button.h",\n'
     '      "//mast/browser/ui/mast_workspace_hooks.h",\n'
     '      "//mast/browser/ui/mast_workspaces.cc",\n      "//mast/browser/ui/mast_workspaces.h",\n'),
@@ -1614,14 +1615,42 @@ edit(K, "chrome/browser/ui/views/tabs/dragging/dragging_tabs_session.cc", lambda
     '                           point_in_screen)) {\n'
     '    last_move_attached_context_loc_ = point_in_attached_context.x();\n  }\n'
     '  constexpr int kHorizontalMoveThreshold = 16;  // DIPs.\n'))
-edit(K, "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc", lambda t: once(once(t,
+# A window dragged by its tab keeps its exact size, Esc puts it back exactly where it was,
+# and it is never left hidden with its tabs (mast_window_drag.h): Chromium places the window
+# again when such a drag starts, from sizes rounded for the screen's scale, and Esc hides a
+# window made during the drag even when its tabs have nowhere to go back to.
+WINDOW_DRAG_H = '#include "mast/browser/ui/mast_window_drag.h"\n'
+WINDOW_DRAG = '  // Mast: exact size\n'
+edit(K, "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc", lambda t: once(once(once(once(once(t,
     '#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"\n',
-    '#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"\n' + STACK_DRAG_H),
+    '#include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"\n' + STACK_DRAG_H
+    + WINDOW_DRAG_H),
     "  // Clear out drag data so we don't attempt to do anything with it.\n"
     '  drag_data_.tab_drag_data_.clear();\n',
     '  mast::StackDragEnded(type == EndDragType::kNormal);  // Mast: stack by drag\n'
+    '  mast::WindowDragEnded(  // Mast: back in place, never left hidden\n'
+    '      type == EndDragType::kCanceled,\n'
+    '      type == EndDragType::kNormal && attached_context_\n'
+    '          ? attached_context_->GetWidget()\n'
+    '          : nullptr);\n'
     "  // Clear out drag data so we don't attempt to do anything with it.\n"
-    '  drag_data_.tab_drag_data_.clear();\n'))
+    '  drag_data_.tab_drag_data_.clear();\n'),
+    '  CHECK(!dragging_views.empty(), base::NotFatalUntil::M162);\n',
+    '  mast::WindowDragBegins(  // Mast: exact window place and size\n'
+    '      source_context ? source_context->GetWidget() : nullptr);\n'
+    '  CHECK(!dragging_views.empty(), base::NotFatalUntil::M162);\n'),
+    '  dragged_widget->SetBounds(\n'
+    '      gfx::Rect(point_in_screen - drag_offset, dragged_widget->GetSize()));\n',
+    '  mast::WindowDragPlaces(dragged_widget, /*fresh=*/true);' + WINDOW_DRAG
+    + '  dragged_widget->SetBounds(\n'
+    '      gfx::Rect(point_in_screen - drag_offset, dragged_widget->GetSize()));\n'
+    '  mast::WindowDragPlaced(dragged_widget);' + WINDOW_DRAG),
+    '  move_loop_widget_->SetBounds(\n'
+    '      gfx::Rect(point_in_screen - drag_offset, move_loop_widget_->GetSize()));\n',
+    '  mast::WindowDragPlaces(move_loop_widget_, /*fresh=*/false);' + WINDOW_DRAG
+    + '  move_loop_widget_->SetBounds(\n'
+    '      gfx::Rect(point_in_screen - drag_offset, move_loop_widget_->GetSize()));\n'
+    '  mast::WindowDragPlaced(move_loop_widget_);' + WINDOW_DRAG))
 
 # The menus. A tab's menu gets "Reopen in container" and "Move to workspace"; the new tab
 # button's menu gets "New container tab" and "Workspaces" (mast_container_ui.h). Each is a

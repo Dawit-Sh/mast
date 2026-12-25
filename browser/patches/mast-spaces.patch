@@ -434,19 +434,56 @@ diff -ruN a/chrome/browser/ui/views/tabs/dragging/dragging_tabs_session.cc b/chr
 diff -ruN a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
 --- a/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
 +++ b/chrome/browser/ui/views/tabs/dragging/tab_drag_controller.cc
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  // found in the LICENSE file.
  
  #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
 +#include "mast/browser/ui/mast_stack_drag.h"
++#include "mast/browser/ui/mast_window_drag.h"
  
  #include <algorithm>
  #include <memory>
-@@ -2192,6 +2193,7 @@
+@@ -449,6 +451,8 @@
+     const gfx::Point& offset_from_source_view,
+     ui::ListSelectionModel initial_selection_model,
+     ui::mojom::DragEventSource event_source) {
++  mast::WindowDragBegins(  // Mast: exact window place and size
++      source_context ? source_context->GetWidget() : nullptr);
+   CHECK(!dragging_views.empty(), base::NotFatalUntil::M162);
+   CHECK(std::ranges::contains(dragging_views, source_view),
+         base::NotFatalUntil::M162);
+@@ -1930,8 +1934,10 @@
+   const gfx::Vector2d drag_offset = CalculateWindowDragOffset();
+   // Set the window origin before making it visible, to avoid flicker on
+   // Windows. See https://crbug.com/394529650
++  mast::WindowDragPlaces(dragged_widget, /*fresh=*/true);  // Mast: exact size
+   dragged_widget->SetBounds(
+       gfx::Rect(point_in_screen - drag_offset, dragged_widget->GetSize()));
++  mast::WindowDragPlaced(dragged_widget);  // Mast: exact size
+ #else
+   const gfx::Size widget_size = dragged_widget->GetSize();
+ #endif
+@@ -2006,8 +2012,10 @@
+   // window to a different display. `drag_offset` is used to calculate initial
+   // location in ToplevelWindowEventHandler.
+   // TODO(crbug.com/508016410): Verify if this is necessary and remove it.
++  mast::WindowDragPlaces(move_loop_widget_, /*fresh=*/false);  // Mast: exact size
+   move_loop_widget_->SetBounds(
+       gfx::Rect(point_in_screen - drag_offset, move_loop_widget_->GetSize()));
++  mast::WindowDragPlaced(move_loop_widget_);  // Mast: exact size
+ #endif  //! BUILDFLAG(IS_CHROMEOS)
+   // RunMoveLoop can be called reentrantly from within another RunMoveLoop,
+   // in which case the observation is already established.
+@@ -2192,6 +2200,12 @@
      return;
    }
  
 +  mast::StackDragEnded(type == EndDragType::kNormal);  // Mast: stack by drag
++  mast::WindowDragEnded(  // Mast: back in place, never left hidden
++      type == EndDragType::kCanceled,
++      type == EndDragType::kNormal && attached_context_
++          ? attached_context_->GetWidget()
++          : nullptr);
    // Clear out drag data so we don't attempt to do anything with it.
    drag_data_.tab_drag_data_.clear();
    if (current_drag_target_) {

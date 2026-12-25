@@ -41,7 +41,7 @@ diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/
      "//base",
      "//chrome/browser:browser_process",
      "//chrome/browser:global_features",
-@@ -66,6 +77,50 @@
+@@ -66,6 +77,52 @@
        "create_browser_window_non_android.cc",
        "desktop_browser_window_capabilities.cc",
        "embedder_browser_window_features.cc",
@@ -84,6 +84,8 @@ diff -ruN a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/
 +      "//mast/browser/ui/mast_tile_hooks.h",
 +      "//mast/browser/ui/mast_tiles.cc",
 +      "//mast/browser/ui/mast_tiles.h",
++      "//mast/browser/ui/mast_window_drag.cc",
++      "//mast/browser/ui/mast_window_drag.h",
 +      "//mast/browser/ui/mast_workspace_button.cc",
 +      "//mast/browser/ui/mast_workspace_button.h",
 +      "//mast/browser/ui/mast_workspace_hooks.h",
