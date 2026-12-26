@@ -1,0 +1,51 @@
+# Temporary: how big is the machine, and how big is Chromium's source on it?
+name: Probe
+on:
+  push:
+    branches: [linux]
+    paths: [.github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Machine
+        run: |
+          nproc; lscpu | grep -i 'model name'; free -g; df -h / /mnt; swapon --show
+          id; ls -ld /mnt
+      - name: Make room
+        run: |
+          time sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+            /opt/hostedtoolcache /usr/local/share/boost /usr/local/julia* /opt/microsoft /opt/google /usr/lib/jvm /usr/local/share/chromium
+          sudo docker system prune -af >/dev/null 2>&1 || true
+          df -h / /mnt
+      - name: Source
+        run: |
+          set -euo pipefail
+          V=$(cat browser/chromium_version.txt)
+          W=/mnt/c; [ "$(df --output=avail / | tail -1)" -gt "$(df --output=avail /mnt | tail -1)" ] && W=$HOME/c
+          sudo mkdir -p "$W" && sudo chown "$USER" "$W"; echo "W=$W" >> "$GITHUB_ENV"
+          git clone -q --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$W/depot_tools"
+          export PATH="$W/depot_tools:$PATH" DEPOT_TOOLS_METRICS=0
+          cd "$W"
+          cat > .gclient <<'G'
+          solutions = [{ "name": "src", "url": "https://chromium.googlesource.com/chromium/src.git", "managed": False,
+            "custom_deps": {}, "custom_vars": { "checkout_pgo_profiles": True } }]
+          G
+          time gclient sync --nohooks --no-history --revision "src@refs/tags/$V" -j 16 > sync.log 2>&1 || { tail -40 sync.log; exit 1; }
+          df -h / /mnt; du -sm src src/.git src/third_party | sort -n
+      - name: Hooks and build dependencies
+        run: |
+          set -euo pipefail
+          cd "$W"; export PATH="$W/depot_tools:$PATH" DEPOT_TOOLS_METRICS=0
+          time sudo -E ./src/build/install-build-deps.sh --no-prompt --no-nacl > deps.log 2>&1 || { tail -30 deps.log; exit 1; }
+          time gclient runhooks > hooks.log 2>&1 || { tail -40 hooks.log; exit 1; }
+          df -h / /mnt; du -sm src; du -sm src/* src/third_party/* 2>/dev/null | sort -rn | head -40
+          echo "git folders:"; find src -name .git -prune -exec du -sm {} + 2>/dev/null | awk '{s+=$1} END {print s " MB in all"}'
+      - name: How small does it pack
+        run: |
+          cd "$W"; time tar --exclude=.git --format=posix -cf - src | zstd -T0 -3 -q -o /tmp/src.tar.zst || true
+          ls -lh /tmp/src.tar.zst; df -h / /mnt
