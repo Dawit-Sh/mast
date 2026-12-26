@@ -1,0 +1,170 @@
+# Builds Deck for 64-bit Linux on GitHub's own machines, which are free for a public repository.
+# Chromium takes longer than the six hours a job may run, so the build goes in turns: each one
+# builds for about five hours and hands its folder to the next. From nothing, about ten hours.
+#
+# Start it by hand (Actions, "Linux build", Run workflow). If a compile fails, put the mistake
+# right and start it again with `resume` set to the failed run's number: what was built is kept
+# for two days. The packages are then in the run's "deck-linux" file; "Linux release"
+# (linux-release.yml) puts them on a release.
+name: Linux build
+
+on:
+  workflow_dispatch:
+    inputs:
+      resume:
+        description: Go on from the build folder of this run (its number; empty builds from nothing)
+        default: ""
+      browser:
+        description: Build nothing, package and test the browser this run built (its number)
+        default: ""
+
+permissions:
+  contents: read
+  actions: read # another run's build folder
+
+concurrency:
+  group: linux-build
+
+env:
+  DECK_BUILD_ROOT: /home/runner/deck-build
+
+jobs:
+  turn-1:
+    if: inputs.browser == ''
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.turn.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/linux-stage
+        id: turn
+        with:
+          stages: deps ${{ inputs.resume == '' && 'sync' || '' }} configure own build
+          from-run: ${{ inputs.resume }}
+          token: ${{ github.token }}
+
+  turn-2:
+    needs: turn-1
+    if: needs.turn-1.outputs.status == 'more'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.turn.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/linux-stage
+        id: turn
+        with: { stages: deps build, from-run: same, token: "${{ github.token }}" }
+
+  turn-3:
+    needs: turn-2
+    if: needs.turn-2.outputs.status == 'more'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.turn.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/linux-stage
+        id: turn
+        with: { stages: deps build, from-run: same, token: "${{ github.token }}" }
+
+  turn-4:
+    needs: turn-3
+    if: needs.turn-3.outputs.status == 'more'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.turn.outputs.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/linux-stage
+        id: turn
+        with: { stages: deps build, from-run: same, token: "${{ github.token }}" }
+
+  package:
+    needs: [turn-1, turn-2, turn-3, turn-4]
+    # A turn that wasn't needed is skipped, which is fine; one that failed is not.
+    if: >-
+      ${{ !cancelled() && !failure() && (inputs.browser != '' || contains(needs.*.outputs.status, 'done')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-browser
+          path: ${{ runner.temp }}
+          run-id: ${{ inputs.browser || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p "$DECK_BUILD_ROOT/dist"
+          zstd -dc "$RUNNER_TEMP/deck.tar.zst" | tar -C "$DECK_BUILD_ROOT/dist" -xf -
+          bash browser/linux/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deck-linux
+          path: /home/runner/deck-build/dist/release/
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+
+  test:
+    name: Test (${{ matrix.tests }})
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [first-run, "downloads,feeds", "health,palette,history", "notes,reading,bookmarks", "pictures,adblock"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: deck-linux, path: deck-linux }
+      - name: Install Deck the way anyone would
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y ./deck-linux/deck-browser_amd64.deb
+          sudo apt-get install -y xvfb openbox wmctrl imagemagick x11-utils dbus-x11 python3-gi gir1.2-atspi-2.0 at-spi2-core
+          deck-browser --version
+      - name: Test
+        run: |
+          mkdir -p reports
+          cat > desk.sh <<'DESK'
+          openbox >/dev/null 2>&1 &
+          /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
+          sleep 2
+          node browser/tests/run.mjs --exe /opt/deck-browser/chrome --out "$PWD/reports" --only "$1"
+          DESK
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1080x24' bash desk.sh '${{ matrix.tests }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-${{ strategy.job-index }}
+          path: |
+            reports/*.md
+            reports/*.png
+            reports/*.log
+          retention-days: 14
+          overwrite: true
+
+  systems:
+    name: Starts on ${{ matrix.system }}
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ["debian:12", "debian:13", "ubuntu:22.04", "ubuntu:24.04", "fedora:latest", "opensuse/tumbleweed", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: deck-linux, path: deck-linux }
+      - name: Install it and open a page
+        run: docker run --rm --shm-size=1g -v "$PWD:/w:ro" '${{ matrix.system }}' sh /w/browser/linux/try-on.sh

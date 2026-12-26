@@ -1,0 +1,107 @@
+# One turn of the Linux build (.github/workflows/linux.yml): take over what the turn before left,
+# build until time is nearly up, hand the whole build folder on.
+name: A turn of the Linux build
+inputs:
+  stages:
+    description: The stages of browser/linux/build.sh to run
+    required: true
+  from-run:
+    description: Take the build folder of this run (empty, a first turn; "same", the turn before this one)
+    default: ""
+  token:
+    description: To read another run's files
+    required: true
+outputs:
+  status:
+    description: '"done", or "more" when another turn has to go on'
+    value: ${{ steps.build.outputs.status }}
+runs:
+  using: composite
+  steps:
+    - name: Make room
+      shell: bash
+      run: |
+        echo "TURN_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+        # Programs this machine comes with and the build doesn't use.
+        sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift \
+          /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/julia* /opt/microsoft /opt/google /usr/lib/jvm
+        # The last link wants more memory than the machine has.
+        if ! swapon --show | grep -q deckswap; then
+          sudo fallocate -l 12G /deckswap && sudo chmod 600 /deckswap && sudo mkswap /deckswap >/dev/null && sudo swapon /deckswap
+        fi
+        nproc; free -g; df -h /
+    - name: Take over from the turn before
+      if: inputs.from-run != ''
+      uses: actions/download-artifact@v4
+      with:
+        name: linux-tree
+        path: ${{ runner.temp }}/tree
+        run-id: ${{ inputs.from-run == 'same' && github.run_id || inputs.from-run }}
+        github-token: ${{ inputs.token }}
+    - name: Unpack it
+      if: inputs.from-run != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$DECK_BUILD_ROOT"
+        zstd -dc -T0 "$RUNNER_TEMP/tree/tree.tar.zst" | tar -C "$DECK_BUILD_ROOT" -xf -
+        rm -rf "$RUNNER_TEMP/tree"
+        df -h /
+    - name: Build
+      id: build
+      shell: bash
+      env:
+        STAGES: ${{ inputs.stages }}
+      run: |
+        set +e # the exit code says what comes next
+        # A job may run six hours. Stop after 5 h 15 min: the rest is for handing over.
+        export DECK_BUILD_SECONDS=$((TURN_BEGAN + 18900 - $(date +%s)))
+        bash browser/linux/build.sh $STAGES
+        case $? in
+          0) echo "status=done" >> "$GITHUB_OUTPUT" ;;
+          75) echo "status=more" >> "$GITHUB_OUTPUT" ;;
+          *) echo "status=failed" >> "$GITHUB_OUTPUT" ;;
+        esac
+        df -h /
+    - name: Pack the browser
+      if: steps.build.outputs.status == 'done'
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash browser/linux/build.sh pack
+        tar -C "$DECK_BUILD_ROOT/dist" -cf - deck | zstd -T0 -9 -q -o "$RUNNER_TEMP/deck.tar.zst"
+        ls -lh "$RUNNER_TEMP/deck.tar.zst"
+    - name: Keep the browser
+      if: steps.build.outputs.status == 'done'
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-browser
+        path: ${{ runner.temp }}/deck.tar.zst
+        compression-level: 0
+        retention-days: 14
+        overwrite: true
+    # Also when the compile failed: a run with the mistake put right goes on from here.
+    - name: Pack the build folder
+      if: always() && steps.build.outputs.status != ''
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd "$DECK_BUILD_ROOT"
+        rm -rf dist
+        time tar --format=posix -cf - depot_tools chromium | zstd -T0 -3 -q -f -o "$RUNNER_TEMP/tree.tar.zst"
+        ls -lh "$RUNNER_TEMP/tree.tar.zst"
+    - name: Hand it on
+      if: always() && steps.build.outputs.status != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: linux-tree
+        path: ${{ runner.temp }}/tree.tar.zst
+        compression-level: 0
+        retention-days: 2
+        overwrite: true
+    - name: Say so if the compile failed
+      if: steps.build.outputs.status == 'failed'
+      shell: bash
+      run: |
+        echo "The build failed: see the Build step. Put it right, then run this workflow again with resume = $GITHUB_RUN_ID"
+        exit 1
