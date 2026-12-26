@@ -1,0 +1,42 @@
+# Puts the Linux packages a "Linux build" run made on a release that already exists.
+name: Linux release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The number of the "Linux build" run
+        required: true
+      tag:
+        description: The release's tag
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: deck-linux
+          path: files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd files
+          sha256sum -c SHA256SUMS-linux
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -D old
+          # One list for everything on the release.
+          { grep -vE 'deck-browser|deck-linux' old/SHA256SUMS || true; cat SHA256SUMS-linux; } > SHA256SUMS
+          cat SHA256SUMS
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            deck-browser_amd64.deb deck-browser.x86_64.rpm deck-linux-x86_64.tar.xz SHA256SUMS
