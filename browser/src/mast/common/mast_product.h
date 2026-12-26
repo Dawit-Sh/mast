@@ -15,12 +15,15 @@
 //   - and at build time remote/product.py reads these lines for the installer,
 //     the Windows identity and Chromium's own strings (substitute-names.py).
 //
-// To give a fork its own name: change the four lines below and the BRANDING
+// To give a fork its own name: change the five lines below and the BRANDING
 // file (src/overrides/chrome/app/theme/chromium/BRANDING), draw the icons with
 // tools/brand.py, and build. docs/ARCHITECTURE.md, "The name", has the list.
 #define MAST_PRODUCT_NAME "Deck"
 #define MAST_PAGES_HOST "deck"
 #define MAST_PAGES_SCHEME "deck"
+// Linux: the package, the menu entry (<id>.desktop), and the profile's folder
+// (~/.config/<id>). Not just "deck": other programs are called that.
+#define MAST_LINUX_ID "deck-browser"
 
 // What the same things were called before. Addresses written with them (in a
 // bookmark, in a saved session) still open the same pages.

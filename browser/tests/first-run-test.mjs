@@ -32,6 +32,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { PYTHON, SPAWN, crashFilesOf, pressButton, shootWindows } from './mast-test-lib.mjs';
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
   const i = process.argv.indexOf('--' + name);
@@ -95,7 +97,7 @@ class Browser {
       ...extra,
     ];
     this.exited = false;
-    this.child = spawn(EXE, args, { stdio: 'ignore' });
+    this.child = spawn(EXE, args, SPAWN);
     this.child.on('exit', (code) => {
       this.exited = true;
       this.exitCode = code;
@@ -260,12 +262,8 @@ const login = (name) => `fetch('/login', { method: 'POST',
     body: 'name=' + encodeURIComponent(${JSON.stringify(name)}) }).then((r) => r.status)`;
 
 function shot(browser, label) {
-  const script = path.join(HERE, 'capture-window.ps1');
-  if (!existsSync(script) || !browser.child) return 0;
-  const prefix = path.join(OUT, `${STAMP}-${label}`);
-  const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
-    '-ProcessId', String(browser.child.pid), '-Prefix', prefix], { encoding: 'utf8', timeout: 30000 });
-  const made = (r.stdout || '').trim().split(/\r?\n/).filter((l) => l.endsWith('.png'));
+  if (!browser.child) return 0;
+  const made = shootWindows(HERE, browser.child.pid, path.join(OUT, `${STAMP}-${label}`));
   if (made.length) note(`picture: ${made.map((p) => path.basename(p)).join(', ')}`);
   return made.length;  // one picture per window on screen
 }
@@ -275,17 +273,13 @@ function shot(browser, label) {
 // one at that place, counted from 0, is pressed. No mouse, and nothing comes to the front.
 // `expect` is how many there should be: none is settled with one look.
 function buttons(browser, name, { press = -1, expect = 1 } = {}) {
-  const script = path.join(HERE, 'press-button.ps1');
-  if (!existsSync(script) || !browser.child) return { count: -1, pressed: false };
-  const run = (...more) => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-    script, '-ProcessId', String(browser.child.pid), '-Name', name, ...more],
-  { encoding: 'utf8', timeout: 90000 });
-  const counted = run('-Count', '-Tries', expect ? '6' : '1');
-  const count = Number.parseInt((counted.stdout || '').trim().split(/\r?\n/).pop(), 10);
+  if (!browser.child) return { count: -1, pressed: false };
+  const counted = pressButton(HERE, browser.child.pid, name, { count: true, tries: expect ? 6 : 1 });
+  const count = Number.parseInt(counted.out.split(/\r?\n/).pop(), 10);
   const result = { count: Number.isNaN(count) ? -1 : count, pressed: false };
-  if (result.count < 0) result.error = (counted.stderr || counted.error?.message || '').slice(0, 200);
+  if (result.count < 0) result.error = counted.err.slice(0, 200);
   if (press >= 0 && press < result.count) {
-    result.pressed = (run('-Index', String(press), '-Tries', '2').stdout || '').includes('pressed');
+    result.pressed = pressButton(HERE, browser.child.pid, name, { index: press, tries: 2 }).out.includes('pressed');
   }
   return result;
 }
@@ -311,7 +305,7 @@ async function main() {
   let site = null;
   const siteUp = async () => { try { return (await fetch(SITE)).ok; } catch { return false; } };
   if (!(await siteUp())) {
-    site = spawn('python', [path.join(HERE, 'container-test-server.py')], { stdio: 'ignore' });
+    site = spawn(PYTHON, [path.join(HERE, 'container-test-server.py')], { stdio: 'ignore' });
     await until('the test site', siteUp, 15000);
   }
 
@@ -1431,7 +1425,7 @@ async function main() {
   });
 
   section = 'End';
-  const dumpsOf = () => { const f = path.join(PROFILE, 'Crashpad', 'reports'); return existsSync(f) ? readdirSync(f).filter((x) => x.endsWith('.dmp')) : []; };
+  const dumpsOf = () => crashFilesOf(PROFILE);
   if (!KEEP_OPEN) {
     try { await b.close(); } catch (e) { note(`closing: ${e.message}`); }
     check('nothing crashed in the whole run, closing included: no crash file in the profile', dumpsOf().length === 0, dumpsOf().join(', ') || 'none');

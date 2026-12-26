@@ -27,13 +27,20 @@ const pass = [];
 for (const name of ['exe', 'out']) {
   if (value(name)) pass.push(`--${name}`, value(name));
 }
+// The tests' own folder for throwaway profiles is a Windows one: elsewhere, beside the reports.
+const WINDOWS = process.platform === 'win32';
+if (!WINDOWS && !(value('exe') && value('out'))) {
+  console.error('On Linux say where things are: --exe <chrome> --out <folder for the reports>');
+  process.exit(2);
+}
+const profile = (test) => (WINDOWS ? [] : ['--profile', path.join(value('out'), 'profiles', `${test}-${Date.now()}`)]);
 
 const tests = ['first-run', 'downloads', 'health', 'palette', 'history', 'notes', 'reading', 'bookmarks', 'feeds', 'pictures', 'adblock'].filter((t) => !only.length || only.includes(t));
 const results = [];
 for (const test of tests) {
   console.log(`\n=== ${test} ===`);
   const started = Date.now();
-  const run = spawnSync(process.execPath, [path.join(HERE, `${test}-test.mjs`), ...pass], { stdio: 'inherit' });
+  const run = spawnSync(process.execPath, [path.join(HERE, `${test}-test.mjs`), ...pass, ...profile(test)], { stdio: 'inherit' });
   results.push({ test, code: run.status, minutes: ((Date.now() - started) / 60000).toFixed(1) });
 }
 console.log('\n=== All tests ===');

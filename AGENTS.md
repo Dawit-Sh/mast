@@ -15,6 +15,7 @@ then `browser/docs/ARCHITECTURE.md`. Those two are enough to start.
 | Understand how it is put together | `browser/docs/ARCHITECTURE.md` |
 | See if a Windows PC can build it | `powershell -ExecutionPolicy Bypass -File browser\win\doctor.ps1` |
 | Build it on Windows (free, local) | `powershell -ExecutionPolicy Bypass -File browser\win\build.ps1 -Target mini_installer` (`browser/docs/WINDOWS-LOCAL.md`) |
+| Build it for Linux (free, on GitHub's machines or a Linux PC) | Actions, "Linux build"; or `bash browser/linux/build.sh` (`browser/docs/LINUX.md`) |
 | Test a build | `node browser/tests/run.mjs` (`browser/tests/README.md`) |
 | Check an edit to Chromium applies, without building | `ARCHITECTURE.md`, "A hook into a Chromium file" |
 | Change the name or the icons | `ARCHITECTURE.md`, "The name" |

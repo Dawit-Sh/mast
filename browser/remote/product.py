@@ -17,7 +17,7 @@ def _read():
         text = f.read()
     found = dict(re.findall(r'^#define (MAST_[A-Z_]+) "([^"]*)"$', text, re.M))
     for key in ("MAST_PRODUCT_NAME", "MAST_PAGES_HOST", "MAST_PAGES_SCHEME",
-                "MAST_OLD_PAGES_HOST", "MAST_OLD_PAGES_SCHEME"):
+                "MAST_LINUX_ID", "MAST_OLD_PAGES_HOST", "MAST_OLD_PAGES_SCHEME"):
         if not found.get(key):
             raise SystemExit(f"product.py: {key} is missing from {HEADER}")
     return found
@@ -27,6 +27,7 @@ _values = _read()
 NAME = _values["MAST_PRODUCT_NAME"]            # Deck
 HOST = _values["MAST_PAGES_HOST"]              # chrome://deck/...
 SCHEME = _values["MAST_PAGES_SCHEME"]          # deck://
+LINUX_ID = _values["MAST_LINUX_ID"]            # deck-browser.desktop, ~/.config/deck-browser
 OLD_HOST = _values["MAST_OLD_PAGES_HOST"]
 OLD_SCHEME = _values["MAST_OLD_PAGES_SCHEME"]
 

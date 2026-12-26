@@ -4,6 +4,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -99,6 +100,51 @@ export class Report {
   }
 }
 
+// The helpers that look at and press the browser's own windows, from outside it: one for
+// Windows, one for Linux. Both print the same words.
+const WINDOWS = process.platform === 'win32';
+export const PYTHON = WINDOWS ? 'python' : 'python3';
+const powershell = (script, more, timeout) => spawnSync('powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...more], { encoding: 'utf8', timeout });
+
+// A picture of each window of the process that is on screen: the files made.
+export function shootWindows(here, pid, prefix) {
+  const script = path.join(here, WINDOWS ? 'capture-window.ps1' : 'linux-windows.py');
+  if (!existsSync(script)) return [];
+  const r = WINDOWS ? powershell(script, ['-ProcessId', String(pid), '-Prefix', prefix], 30000)
+      : spawnSync('python3', [script, 'shot', '--pid', String(pid), '--prefix', prefix], { encoding: 'utf8', timeout: 30000 });
+  return (r.stdout || '').trim().split(/\r?\n/).filter((l) => l.endsWith('.png'));
+}
+
+// Presses (or counts) the browser's own buttons that carry the words `name`. What the helper
+// printed, and its errors.
+export function pressButton(here, pid, name, { index, count = false, tries } = {}) {
+  const script = path.join(here, WINDOWS ? 'press-button.ps1' : 'linux-windows.py');
+  if (!existsSync(script)) return { out: '', err: `${path.basename(script)} is missing`, status: 1 };
+  const more = [
+    ...(index === undefined ? [] : [WINDOWS ? '-Index' : '--index', String(index)]),
+    ...(count ? [WINDOWS ? '-Count' : '--count'] : []),
+    ...(tries === undefined ? [] : [WINDOWS ? '-Tries' : '--tries', String(tries)]),
+  ];
+  const r = WINDOWS ? powershell(script, ['-ProcessId', String(pid), '-Name', name, ...more], 90000)
+      : spawnSync('python3', [script, 'press', '--pid', String(pid), '--name', name, ...more], { encoding: 'utf8', timeout: 90000 });
+  return { out: (r.stdout || '').trim(), err: (r.stderr || r.error?.message || '').trim(), status: r.status };
+}
+
+// The crash files there are, one for each process that crashed; a kill leaves none. On Windows
+// they are in the profile's folder; on Linux always in the one of the everyday profile, whatever
+// folder the browser was started with. So compare with a count taken before.
+export function crashFilesOf(profile) {
+  const folder = WINDOWS ? path.join(profile, 'Crashpad', 'reports')
+      : path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'deck-browser', 'Crash Reports');
+  return existsSync(folder) ? readdirSync(folder, { recursive: true }).map(String).filter((f) => f.endsWith('.dmp')) : [];
+}
+
+// How a test starts the browser. On Linux: in a process group of its own, so that all of it can
+// be killed at once, and visible to the screen reader's interface, which the helper above uses.
+export const SPAWN = WINDOWS ? { stdio: 'ignore' }
+    : { stdio: 'ignore', detached: true, env: { ...process.env, ACCESSIBILITY_ENABLED: '1' } };
+
 export class Browser {
   constructor({ exe, profile, port, logPrefix }) {
     this.exe = exe;
@@ -120,7 +166,7 @@ export class Browser {
       ...extra,
     ];
     this.exited = false;
-    this.child = spawn(this.exe, args, { stdio: 'ignore' });
+    this.child = spawn(this.exe, args, SPAWN);
     this.child.on('exit', (code) => {
       this.exited = true;
       this.exitCode = code;
@@ -249,8 +295,7 @@ export class Browser {
   // The crash files the browser has written in this profile (one for each process that
   // crashed; a kill leaves none).
   crashFiles() {
-    const folder = path.join(this.profile, 'Crashpad', 'reports');
-    return existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith('.dmp')) : [];
+    return crashFilesOf(this.profile);
   }
 
   // The extensions that are in this profile. A test installs none, so any that is here came
@@ -263,17 +308,14 @@ export class Browser {
   // Gone at once, as in a crash or a power cut: nothing gets to tidy up.
   async kill() {
     if (this.exited) return;
-    spawnSync('taskkill', ['/PID', String(this.child.pid), '/T', '/F'], { stdio: 'ignore' });
+    if (WINDOWS) spawnSync('taskkill', ['/PID', String(this.child.pid), '/T', '/F'], { stdio: 'ignore' });
+    else try { process.kill(-this.child.pid, 'SIGKILL'); } catch { /* gone already */ }
     await until('the browser to be gone', () => this.exited, 20000).catch(() => {});
     await sleep(1500);
   }
 
-  // A picture of each of the browser's windows (capture-window.ps1 next to the scripts).
+  // A picture of each of the browser's windows.
   shot(here, prefix) {
-    const script = path.join(here, 'capture-window.ps1');
-    if (!existsSync(script) || !this.child) return [];
-    const r = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
-      '-ProcessId', String(this.child.pid), '-Prefix', prefix], { encoding: 'utf8', timeout: 30000 });
-    return (r.stdout || '').trim().split(/\r?\n/).filter((l) => l.endsWith('.png'));
+    return this.child ? shootWindows(here, this.child.pid, prefix) : [];
   }
 }

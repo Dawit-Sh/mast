@@ -1,0 +1,12 @@
+# The release kind of build on Linux, merged last by linux/build.sh (later files win): the
+# twin of win/official.gn. Full optimisation and ThinLTO, guided by Chromium's own record of
+# which code runs hot (PGO). Both are what Chrome itself ships with.
+target_os = "linux"
+target_cpu = "x64"
+is_official_build = true
+chrome_pgo_phase = 2
+# The libraries Chromium was tested with, not the ones on the machine that builds: the
+# browser then starts on older systems too.
+use_sysroot = true
+# Kerberos and the KDE wallet's old library would tie the build to one distribution.
+use_kerberos = false

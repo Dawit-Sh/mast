@@ -24,7 +24,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Browser, Report, arg, sleep, two, until } from './mast-test-lib.mjs';
+import { Browser, PYTHON, Report, arg, sleep, two, until } from './mast-test-lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const now = new Date();
@@ -60,7 +60,7 @@ async function main() {
   let site = null;
   const siteUp = async () => { try { return (await fetch(SITE)).ok; } catch { return false; } };
   if (!(await siteUp())) {
-    site = spawn('python', [path.join(HERE, 'container-test-server.py')], { stdio: 'ignore' });
+    site = spawn(PYTHON, [path.join(HERE, 'container-test-server.py')], { stdio: 'ignore' });
     await until('the test site', siteUp, 15000);
   }
 

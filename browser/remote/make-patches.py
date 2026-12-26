@@ -1146,12 +1146,13 @@ edit(B, "chrome/app/generated_resources.grd", lambda t: once(t,
     '        Search <ph name="SEARCH_ENGINE_NAME">$1<ex>Google</ex></ph> or type a URL\n      </message>\n      <if expr="not use_titlecase">',
     '        Search\n      </message>\n      <if expr="not use_titlecase">'))
 
-# Linux identity: desktop file (and so WM_CLASS) is "mast".
+# Linux identity: the desktop file (and so WM_CLASS) and the profile's folder are the id in
+# product.py, so Deck and Mast can be on one computer without sharing a profile.
 # (159 moved GetDesktopName from chrome/common/channel_info_posix.cc into base.)
 edit(B, "base/version_info/nix/version_extra_utils.cc", lambda t: once(t,
-    'return "chromium-browser.desktop";', 'return "mast.desktop";'))
+    'return "chromium-browser.desktop";', f'return "{product.LINUX_ID}.desktop";'))
 edit(B, "chrome/common/chrome_paths_linux.cc", lambda t: once(t,
-    'std::string data_dir_basename = "chromium";', 'std::string data_dir_basename = "mast";'))
+    'std::string data_dir_basename = "chromium";', f'std::string data_dir_basename = "{product.LINUX_ID}";'))
 edit(B, "chrome/browser/ui/startup/infobar_utils.cc", lambda t: once(t,
     '  if (!google_apis::HasAPIKeyConfigured()) {\n',
     '  // Mast doesn\'t use Google API keys, so never nag about missing ones.\n  if (false) {\n'))

@@ -52,11 +52,12 @@ namespace mast {
 
 namespace {
 
-// Where releases are published (packaging/publish.sh, mast.env).
+// Where releases are published. Asked only by an install that carries a
+// mast-version file, and Deck's packages don't yet (linux/package.sh).
 constexpr char kLatestUrl[] =
-    "https://github.com/mast-browser/mast/releases/latest/download/latest.json";
+    "https://github.com/Dawit-Sh/deck/releases/latest/download/latest.json";
 constexpr char16_t kUpdateCommand[] =
-    u"curl -fsSL https://github.com/mast-browser/mast/releases/latest/download/"
+    u"curl -fsSL https://github.com/Dawit-Sh/deck/releases/latest/download/"
     u"install.sh | sh";
 constexpr base::TimeDelta kEvery = base::Days(1);
 constexpr base::TimeDelta kFirstDelay = base::Minutes(1);

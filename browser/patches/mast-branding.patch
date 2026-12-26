@@ -6,7 +6,7 @@ diff -ruN a/base/version_info/nix/version_extra_utils.cc b/base/version_info/nix
      return name;
    }
 -  return "chromium-browser.desktop";
-+  return "mast.desktop";
++  return "deck-browser.desktop";
  #endif
  }
  
@@ -61,7 +61,7 @@ diff -ruN a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_lin
    std::string data_dir_basename = "google-chrome";
  #else
 -  std::string data_dir_basename = "chromium";
-+  std::string data_dir_basename = "mast";
++  std::string data_dir_basename = "deck-browser";
  #endif
    // LINT.ThenChange(//chrome/installer/linux/snap/build.py:ConfigDirName)
    *result = config_dir.Append(data_dir_basename + GetChannelSuffixForDataDir());

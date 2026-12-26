@@ -5,7 +5,7 @@ edits to Chromium's files. This page is the map: what lives where, how a build i
 it, and how to add each kind of thing, with a real example of each from the code.
 
 Read this first. Then `AGENTS.md` at the top of the repo for the rules, and
-`docs/WINDOWS-LOCAL.md` to build.
+`docs/WINDOWS-LOCAL.md` or `docs/LINUX.md` to build.
 
 ## The idea
 
@@ -46,14 +46,15 @@ a user sees. What the user sees comes from one place, see "The name" below.
 | `patches/` | The generated patches. Never edited by hand |
 | `remote/` | The build's helpers, shared by Linux and Windows: embed the pages, substitute the name, merge the GN flags |
 | `win/` | The Windows build: `sync.ps1` (get Chromium), `build.ps1` (everything else), `doctor.ps1` (is this PC ready) |
+| `linux/` | The Linux build: `build.sh` (everything), `package.sh` (the .deb, .rpm and .tar.xz), run on GitHub by `.github/workflows/linux.yml` |
 | `tests/` | The tests: they start the built browser and check what it does |
 | `tools/brand.py` | Draws every icon from the mark. Never edit an icon by hand |
 | `privacy.json` | Every Google service that is switched off, with the reason |
-| `docs/` | This page, the Windows build, what Deck touches in Chromium (`UPSTREAM.md`), updating Chromium (`REBASE-LOG.md`) |
+| `docs/` | This page, the Windows and Linux builds, what Deck touches in Chromium (`UPSTREAM.md`), updating Chromium (`REBASE-LOG.md`) |
 
 ## How a build is made
 
-`win/build.ps1` (Windows) and `remote/build.sh` (Linux) do the same steps with the same
+`win/build.ps1` (Windows) and `linux/build.sh` (Linux) do the same steps with the same
 Python helpers:
 
 1. `make-patches.py` writes the patches from the clean Chromium tag.

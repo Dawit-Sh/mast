@@ -1,0 +1,22 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Deck
+GenericName=Web Browser
+Comment=A browser for deep work
+Exec=/opt/deck-browser/chrome %U
+Icon=deck-browser
+Terminal=false
+StartupNotify=true
+StartupWMClass=deck-browser
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=/opt/deck-browser/chrome --new-window
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Exec=/opt/deck-browser/chrome --incognito

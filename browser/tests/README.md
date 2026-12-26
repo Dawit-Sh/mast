@@ -56,6 +56,7 @@ start themselves on `localhost`.
 | `container-test-server.py` | A small site that shows who is signed in, for telling containers apart |
 | `capture-window.ps1` | A picture of each of the browser's windows, without bringing them to the front (the README's pictures, `tools/readme-images.mjs`, use it too) |
 | `press-button.ps1` | Presses a button of the browser's own window by its words (a bar's button, "Untile" on a tile), the way a screen reader does, or counts them. No mouse, nothing brought to the front |
+| `linux-windows.py` | The two above, for Linux |
 
 ## Writing a test for something new
 
