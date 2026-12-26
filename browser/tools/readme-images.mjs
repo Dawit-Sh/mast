@@ -1,39 +1,199 @@
 #!/usr/bin/env node
-// The README's feature pictures (.github/readme/*.webp). Each one is Mast's own UI, drawn
-// from the browser's styles (onyx, blocklist.html, mast_pages.cc), floating on one of the
-// built-in paintings. Change this script and run it again; never edit the pictures by hand.
+// The README's pictures (.github/readme/). Each one is Deck itself: this script starts the
+// built browser on a throwaway profile, fills it with made-up workspaces, containers, notes
+// and downloads, photographs the part of its interface a sentence in the README is about,
+// and lays it on one of the built-in paintings. Change this script and run it again; never
+// edit the pictures by hand.
 //
-//   node browser/tools/readme-images.mjs [name …]
+//   node browser/tools/readme-images.mjs --exe C:\src\chromium\src\out\Official\chrome.exe [name ...]
 //
-// Needs a Chromium: $CHROME, chromium on PATH, or Playwright's headless shell
-// (~/.cache/ms-playwright). Inter and JetBrains Mono come from Google Fonts, so it needs
-// the network too. Pictures are 838 CSS px wide (GitHub's README column) at 2x, with
-// transparent rounded corners so they sit well on GitHub's light and dark themes.
+// Windows only: whole windows are photographed with tests/capture-window.ps1. The feature
+// pictures are 838 CSS px wide (GitHub's README column) at 2x, with transparent rounded
+// corners so they sit well on GitHub's light and dark themes. The new tab page (`newtab`) is
+// a window that fills a 1920 x 1080 screen, once at the screen's own scale and once at true
+// size; it opens a few real websites for their names and icons, so it needs the network. The others don't: their
+// websites are made up (.example) and answered by this script.
 //
-// The data is real: category sizes come from blocklist/blocklist.json, the Google
-// services from browser/privacy.json, and the tab bar colours from the same OKLCH steps
-// as mast/ui/color/mast_site_color.h (RowFor).
+// The look, the layout and the picture of what is turned off are Mast's, from the script this
+// one replaced.
 
-import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { arg, Browser, sleep, until } from '../tests/mast-test-lib.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, '.github/readme');
-const WALL = (f) => pathToFileURL(join(ROOT, 'browser/wallpapers', f)).href;
+const TESTS = join(ROOT, 'browser/tests');
+const WALL = (id) => pathToFileURL(join(ROOT, 'browser/wallpapers', `${id}.jpg`)).href;
 const W = 838, H = 440;
+const EXE = arg('exe', 'C:\\src\\chromium\\src\\out\\Mast\\chrome.exe');
+const PORT = Number(arg('port', 9451));
 
 // ---------------------------------------------------------------------------------------
-// Data
+// The browser: a page's own drawing at 2x, or a whole window
 
-const blocklist = JSON.parse(readFileSync(join(ROOT, 'blocklist/blocklist.json'), 'utf8'));
-const sizeOf = (id) => blocklist.categories.find((c) => c.id === id)?.services.length ?? 0;
-const nameOf = (id) => blocklist.categories.find((c) => c.id === id)?.name ?? id;
+class Demo extends Browser {
+  constructor(options) {
+    super(options);
+    this.answers = new Map();
+  }
+
+  async start(extra) {
+    await this.launch(['--test-type', '--mute-audio', '--window-position=0,0', ...extra]);
+    // What it downloads stays in this script's own folder, not in the user's Downloads.
+    await this.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: join(work, 'downloads') });
+    // A page of a made-up website: this script is its server.
+    this.ws.addEventListener('message', (event) => {
+      const m = JSON.parse(event.data);
+      if (m.method !== 'Fetch.requestPaused') return;
+      const body = this.answers.get(new URL(m.params.request.url).host);
+      const reply = body
+        ? ['Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200,
+            responseHeaders: [{ name: 'content-type', value: 'text/html; charset=utf-8' }],
+            body: Buffer.from(body).toString('base64') }]
+        : ['Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'NameNotResolved' }];
+      this.send(...reply, m.sessionId).catch(() => {});
+    });
+  }
+
+  say(target, message, ...args) {
+    return this.evaluate(target, `chrome.send(${JSON.stringify(message)}, ${JSON.stringify(args)}); 0`);
+  }
+
+  // A made-up website in this tab (or a new one).
+  async site(site, target) {
+    this.answers.set(site.host, sitePage(site));
+    if (!target) target = (await this.send('Target.createTarget', { url: 'about:blank' })).targetId;
+    await this.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] }, await this.session(target));
+    await this.navigate(target, `https://${site.host}/${site.path || ''}`);
+    return target;
+  }
+
+  // Closes every other tab.
+  async only(...keep) {
+    for (const t of await this.pages()) if (!keep.includes(t.targetId)) await this.closeTab(t.targetId);
+    await sleep(300);
+  }
+
+  // The tab `action` opens.
+  async opened(action) {
+    const before = new Set((await this.pages()).map((t) => t.targetId));
+    await action();
+    return (await until('a new tab', async () => (await this.pages()).find((t) => !before.has(t.targetId)))).targetId;
+  }
+
+  async front(target) {
+    await this.send('Target.activateTarget', { targetId: target });
+    await sleep(400);
+  }
+
+  // The part of a page between the first and the last of `elements`, drawn as if the window
+  // were `width` wide: {src, w, h} in CSS px.
+  async part(target, width, elements, { pad = 0, height = 900, front = true, style = '' } = {}) {
+    const session = await this.session(target);
+    if (front) await this.front(target);
+    await this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false }, session);
+    await this.send('Emulation.setScrollbarsHidden', { hidden: true }, session);
+    // `style`: a page made to fit its picture, as a smaller window would make it.
+    if (style) await this.evaluate(target, `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(style)}; document.head.append(s); })()`);
+    await sleep(400);
+    const box = await this.evaluate(target, `(() => {
+      const r = ${JSON.stringify(elements)}.flatMap((q) => [...document.querySelectorAll(q)])
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.height);
+      const x = Math.min(...r.map((b) => b.left)), y = Math.min(...r.map((b) => b.top));
+      return { x: x + scrollX, y: y + scrollY, width: Math.max(...r.map((b) => b.right)) - x, height: Math.max(...r.map((b) => b.bottom)) - y };
+    })()`);
+    const clip = { x: box.x - pad, y: box.y - pad, width: box.width + 2 * pad, height: box.height + 2 * pad, scale: 1 };
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true }, session);
+    await this.send('Emulation.clearDeviceMetricsOverride', {}, session);
+    return { src: `data:image/png;base64,${data}`, w: clip.width, h: clip.height };
+  }
+
+  // The whole window, w x h physical px. Windows' own shadow and borders are left out.
+  async window(w, h) {
+    const run = (extra) => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+      join(TESTS, 'capture-window.ps1'), '-ProcessId', String(this.child.pid), '-Prefix', join(work, 'window'), ...extra],
+      { encoding: 'utf8', timeout: 30000 }).stdout.trim().split(/\r?\n/).filter((l) => l.endsWith('.png'));
+    run(['-Width', String(w), '-Height', String(h)]);
+    await sleep(900);
+    const [file] = run(['-Trim']);
+    return { file, src: `data:image/png;base64,${readFileSync(file).toString('base64')}` };
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// The made-up websites
+
+const SITES = {
+  tidewater: { host: 'tidewater.example', title: 'Tidewater Docs', letter: 'T', icon: '#2a8a8a', top: '#123a40', body: '#0f3136', nav: ['Guide', 'API', 'Blog'] },
+  atlas: { host: 'atlasjournal.example', title: 'Atlas Journal', letter: 'A', icon: '#5b67c9', top: '#1f2752', body: '#191f45', nav: ['Essays', 'Archive', 'About'] },
+  field: { host: 'fieldnotes.example', title: 'Field Notes', letter: 'F', icon: '#3d6b4f', top: '#f2ece1', body: '#faf7f1', nav: ['Posts', 'Tags', 'RSS'] },
+  harbour: { host: 'harbour.example', title: 'Harbour Almanac', letter: 'H', icon: '#8a5a7a', top: '#33263a', body: '#2b2032', nav: ['Tides', 'Charts', 'Log'] },
+};
+const mail = (who, address, count) => ({ host: 'lanternmail.example', title: 'Lantern Mail', letter: 'L', icon: '#b98a2f',
+  top: '#22262e', body: '#1b1e25', nav: [], who, address, count });
+
+const favicon = (letter, colour) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${colour}"/><text x="16" y="23" font-family="Noto Sans, Segoe UI, sans-serif" font-weight="700" font-size="19" fill="#fff" text-anchor="middle">${letter}</text></svg>`);
+
+function sitePage(s) {
+  const text = ['#f2ece1'].includes(s.top) ? '#161616' : '#f2f2f2';
+  const bar = (w, o = 0.16, h = 11) => `<i style="width:${w}%;height:${h}px;opacity:${o}"></i>`;
+  const inside = s.who
+    ? `<h1>${s.who}</h1><p>Signed in as ${s.address}</p>${s.count.map(([a, b]) => `<div class="m"><b></b><div>${bar(a, 0.5)}${bar(b)}</div></div>`).join('')}`
+    : `${bar(58, 0.75, 22)}<u></u>${[92, 86, 95, 70].map((w) => bar(w)).join('')}<u></u>${[88, 93, 64, 90, 82, 95, 71].map((w) => bar(w)).join('')}<u></u>${[94, 87, 92, 60, 89, 95, 78, 91].map((w) => bar(w)).join('')}`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>${s.title}</title><meta name="theme-color" content="${s.top}">
+<link rel="icon" href="${favicon(s.letter, s.icon)}"><style>
+html { color-scheme:${text === '#161616' ? 'light' : 'dark'}; overflow:hidden }
+body { margin:0; background:${s.body}; color:${text}; font:15px/1.5 "Noto Sans", "Segoe UI", sans-serif }
+header { display:flex; align-items:center; gap:26px; height:58px; padding:0 28px; background:${s.top}; font-weight:600; font-size:18px }
+header span { font-size:15px; font-weight:500; opacity:.75 } header span:first-of-type { margin-left:auto }
+main { padding:28px } i { display:block; margin:0 0 14px; border-radius:6px; background:currentColor } u { display:block; height:10px }
+h1 { margin:0; font-size:27px } p { margin:2px 0 22px; opacity:.7 }
+.m { display:flex; gap:16px; align-items:center; padding:14px 0 2px; border-top:1px solid #ffffff14 } .m > b { width:30px; height:30px; border-radius:50%; background:#ffffff26; flex:none } .m > div { flex:1 }
+</style><header>${s.title}${s.nav.map((n) => `<span>${n}</span>`).join('')}</header><main>${inside}</main>`;
+}
+
+// Files to download: a small server that sends some of them slowly, so a picture can show them
+// on their way.
+const FILES = {
+  'nocturne-in-blue.tif': [18.4e6, 0], 'tide-tables-1881.pdf': [6.2e6, 0],
+  'harbour-recordings.zip': [412e6, 9e6], 'charts-of-the-clyde.zip': [148e6, 4e6],
+};
+function fileServer() {
+  const server = createServer((req, res) => {
+    const file = FILES[decodeURIComponent(req.url.slice(1))];
+    if (!file) return res.writeHead(404).end();
+    const [size, speed] = file;
+    const range = /bytes=(\d+)-(\d*)/.exec(req.headers.range || '');
+    const from = range ? Number(range[1]) : 0, to = range && range[2] ? Number(range[2]) : size - 1;
+    res.writeHead(range ? 206 : 200, { 'content-length': to - from + 1, 'accept-ranges': 'bytes', etag: '"1"',
+      'content-type': 'application/octet-stream', ...(range ? { 'content-range': `bytes ${from}-${to}/${size}` } : {}) });
+    if (req.method === 'HEAD') return res.end();
+    let left = to - from + 1;
+    const step = speed ? Math.round(speed / 40) : 1 << 20;
+    const push = () => {
+      if (res.destroyed) return;
+      const n = Math.min(left, step);
+      left -= n;
+      res.write(Buffer.alloc(n));
+      if (!left) res.end();
+      else if (speed) setTimeout(push, 100);
+      else setImmediate(push);
+    };
+    push();
+  });
+  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+// ---------------------------------------------------------------------------------------
+// Laying a picture out
 
 const privacy = JSON.parse(readFileSync(join(ROOT, 'browser/privacy.json'), 'utf8'));
-// One line per thing Mast turns off: its name in Chromium and the first sentence of why.
+// One line per thing Deck turns off: its name in Chromium and the first sentence of why.
 const turnedOff = [
   ...privacy.features_off.map((e) => [e.feature, e.why]),
   ...privacy.stubs.map((e) => [e.at.split('(')[0].trim().split(/\s+/).pop(), e.why]),
@@ -41,289 +201,321 @@ const turnedOff = [
   ...privacy.profile_prefs.map((e) => [e.pref, e.why]),
 ].map(([name, why]) => [name, why.split(/(?<=\.)\s/)[0]]);
 
-// mast_site_color.h, RowFor: the tab row built from a site's colour.
-const toLin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const fromLin = (c) => { c = Math.min(1, Math.max(0, c)); return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; };
-const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-function oklch(hex) {
-  const [r, g, b] = rgbOf(hex).map(toLin);
-  const l_ = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m_ = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s_ = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const L = 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_;
-  const A = 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_;
-  const B = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_;
-  return { l: L, c: Math.hypot(A, B), h: ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360 };
-}
-function hexOf({ l, c, h }) {
-  l = Math.min(1, Math.max(0, l));
-  const a = c * Math.cos((h * Math.PI) / 180), b = c * Math.sin((h * Math.PI) / 180);
-  const L = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const M = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const S = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return '#' + [4.0767416621 * L - 3.3077115913 * M + 0.2309699292 * S,
-    -1.2684380046 * L + 2.6097574011 * M - 0.3413193965 * S,
-    -0.0041960863 * L - 0.7034186147 * M + 1.707614701 * S]
-    .map((v) => Math.round(fromLin(v) * 255).toString(16).padStart(2, '0')).join('');
-}
-const lum = (hex) => { const [r, g, b] = rgbOf(hex).map(toLin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-const contrast = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
-function rowFor(site) {
-  const o = oklch(site), emberH = oklch('#ff8f63').h;
-  const dh = Math.min(Math.abs(o.h - emberH), 360 - Math.abs(o.h - emberH));
-  const onDark = contrast('#161616', site), onLight = contrast('#f2f2f2', site);
-  if (o.c > 0.14 || (o.c > 0.06 && dh < 30) || Math.max(onDark, onLight) < 4.5) {
-    throw new Error(`${site}: Mast would fall back to the palette for this colour`);
-  }
-  const light = onDark > onLight, s = light ? -1 : 1;
-  const step = (dl) => hexOf({ ...o, l: o.l + s * dl });
-  const text = light ? '#161616' : '#f2f2f2';
-  return { light, bar: site, pill: step(0.075), field: step(0.045), border: step(0.16), text,
-    text2: text + 'bf', faint: text + '66' };
-}
-
-// ---------------------------------------------------------------------------------------
-// Drawing
-
 const CSS = `
-:root { --bg:#000; --surface:#070707; --field:#141414; --pressed:#1e1e1e; --line:#171717;
-  --text:#ededed; --text-2:#9a9a9a; --text-3:#5c5c5c; --signal:#ff8f63;
-  --ui: Inter, "Inter Variable", "Noto Sans", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace }
+:root { --surface:#070707; --line:#171717; --text-2:#9a9a9a; --text-3:#6c6c6c }
 * { box-sizing:border-box }
 html, body { margin:0; background:transparent }
-.ui { font:13px/1.45 var(--ui); color:var(--text); -webkit-font-smoothing:antialiased; font-feature-settings:'tnum' 1 }
-.art { position:relative; width:${W}px; height:${H}px; border-radius:16px; overflow:hidden; background:#111 }
+.art { position:relative; width:${W}px; height:${H}px; border-radius:16px; overflow:hidden; background:#111; font:13px/1.45 Inter, "Noto Sans", system-ui, sans-serif }
 .art > .paint { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
 .art > .wash { position:absolute; inset:0; background:radial-gradient(70% 80% at 50% 55%, rgb(0 0 0/.35), rgb(0 0 0/.05) 70%), linear-gradient(rgb(0 0 0/.1), rgb(0 0 0/.25)) }
-.art > .ui { position:absolute }
-.panel { background:var(--surface); border-radius:14px; box-shadow:0 30px 80px rgb(0 0 0/.55), 0 0 0 1px rgb(255 255 255/.07); padding:20px }
-.row { display:flex; align-items:center; gap:12px }
-.seg { display:grid; grid-template-columns:repeat(6,1fr); padding:2px; border-radius:6px; background:var(--field); flex:1 }
-.seg span { height:30px; display:grid; place-items:center; color:var(--text-2); font-weight:500; border-radius:4px; white-space:nowrap; padding:0 8px }
-.seg span.on { background:var(--surface); color:var(--text); box-shadow:0 1px 2px rgb(0 0 0/.25),0 0 0 1px var(--line) }
-.primary { display:inline-flex; align-items:center; height:36px; padding:0 22px; border-radius:999px; background:var(--text); color:var(--bg); font-weight:600; flex:none }
-.status { display:flex; align-items:center; gap:10px; font-weight:600 }
-.dot { width:8px; height:8px; border-radius:50%; background:var(--signal); flex:none }
-.left { color:var(--text-2); font-variant-numeric:tabular-nums }
-.yt { padding:14px; border-radius:10px; background:var(--field) }
-.yt .top { margin:0 2px 12px; font-size:14px; font-weight:600 }
-.ytc { display:grid; grid-template-columns:repeat(4,1fr); gap:8px }
-.ytc span { display:flex; align-items:center; gap:8px; padding:12px; border-radius:8px; background:var(--surface); box-shadow:inset 0 0 0 1px var(--line); font-weight:600; white-space:nowrap }
-.ytc i { width:16px; height:16px; flex:none; border-radius:50%; box-shadow:inset 0 0 0 1.5px rgb(237 237 237/.3) }
-.ytc span.on { background:var(--pressed); box-shadow:inset 0 0 0 1px rgb(237 237 237/.35) }
-.ytc span.on i { box-shadow:inset 0 0 0 5px var(--text) }
-.yt .st { display:flex; align-items:center; gap:5px; margin:12px 2px 0; color:var(--text-2); font-size:12px }
-.yt .st svg { color:var(--text-3) }
-.box { padding:6px 6px 8px; border-radius:10px; background:var(--field) }
-.box-h { display:flex; align-items:center; gap:8px; padding:6px 6px 8px 12px; border-bottom:1px solid var(--line); margin-bottom:4px }
-.box-h b { font-size:14px; font-weight:600 }
-.box-h .n { flex:1; color:var(--text-3); font-size:12px }
-.pill { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 12px; border-radius:14px; background:var(--pressed); font-size:12px; font-weight:600 }
-.rows { display:grid; grid-template-columns:1fr 1fr; column-gap:8px }
-.cat { display:flex; align-items:center; gap:10px; height:40px; padding:0 12px; border-radius:6px }
-.cat .nm { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.cat .sm { flex:1; text-align:right; color:var(--text-3); font-size:12px; white-space:nowrap }
-.cat .chev { color:var(--text-3); flex:none }
-.cb { display:grid; place-items:center; width:16px; height:16px; flex:none; border-radius:4px; box-shadow:inset 0 0 0 1.5px rgb(237 237 237/.3); color:var(--bg) }
-.cb.on, .cb.part { background:var(--text); box-shadow:none }
-.newcat { display:flex; align-items:center; gap:10px; height:40px; margin-top:6px; padding:0 12px; border:1px solid var(--text-3); border-radius:6px; color:var(--text-2); font-weight:500 }
-.newcat .v { color:var(--text) }
-.newcat .v::after { content:""; display:inline-block; width:1px; height:15px; background:var(--text); vertical-align:-3px; margin-left:1px }
-.ledger { font:12.5px/1 var(--mono) }
+.panel { position:absolute; background:var(--surface); border-radius:14px; overflow:hidden; box-shadow:0 30px 80px rgb(0 0 0/.55), 0 0 0 1px rgb(255 255 255/.07) }
+.panel img { display:block; margin:0 auto }
+.win { position:absolute; border-radius:12px; overflow:hidden; box-shadow:0 30px 70px rgb(0 0 0/.55), 0 0 0 1px rgb(255 255 255/.1) }
+/* The 1 px less all round is the hairline Windows draws at a window's edge. */
+.win img { display:block; width:calc(100% + 2px); margin:-1px }
+.ledger { font:12.5px/1 "JetBrains Mono", "Cascadia Mono", Consolas, monospace }
 .ledger .l { display:grid; grid-template-columns:14px 270px 1fr; gap:12px; align-items:center; padding:11px 14px; border-top:1px solid var(--line) }
 .ledger .l:first-child { border-top:0 }
 .ledger .x { color:var(--text-3) }
 .ledger .f { color:var(--text-2); text-decoration:line-through; text-decoration-color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.ledger .w { color:var(--text-3); font:12.5px var(--ui); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-/* A one-row window: tabs, the arrows and the address field in the same row. */
-.win { position:absolute; width:560px; height:300px; border-radius:12px; overflow:hidden; box-shadow:0 30px 70px rgb(0 0 0/.55), 0 0 0 1px rgb(255 255 255/.08) }
-.bar { display:flex; align-items:center; gap:4px; height:40px; padding:0 8px }
-.tab { display:flex; align-items:center; gap:7px; height:28px; padding:0 10px; border-radius:7px; font-size:12px; white-space:nowrap; overflow:hidden; flex:none }
-.tab .fv { width:14px; height:14px; border-radius:3px; flex:none; display:grid; place-items:center; font:700 9px var(--ui); color:#fff }
-.tab .x { margin-left:8px; opacity:.7 }
-.ic { display:grid; place-items:center; width:26px; height:26px; flex:none }
-.addr { flex:1; min-width:0; height:28px; border-radius:14px; display:flex; align-items:center; gap:8px; padding:0 12px; font-size:12px; white-space:nowrap; overflow:hidden; margin:0 2px }
-.site-h { display:flex; align-items:center; gap:18px; height:46px; padding:0 22px; font:600 14px var(--ui) }
-.site-h .nav { display:flex; gap:16px; margin-left:auto; font-weight:500; font-size:12px }
-.site-b { padding:22px 22px 0 }
-.bars i { display:block; height:8px; border-radius:4px; margin:0 0 10px }
+.ledger .w { color:var(--text-3); font:12.5px Inter, "Noto Sans", system-ui, sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 `;
-
-const icon = {
-  tick: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"/></svg>',
-  dash: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M6 12h12"/></svg>',
-  lock: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
-  plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-  chev: '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>',
-  search: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
-  back: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>',
-  fwd: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 18l6-6-6-6"/></svg>',
-  menu: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>',
-  close: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-};
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-
-const art = (paint, pos, inner) => `<div class="art"><img class="paint" src="${WALL(paint)}" style="object-position:${pos}"><div class="wash"></div>${inner}</div>`;
-
-const cat = (name, size, on) => `<div class="cat"><span class="cb${on ? ' on' : ''}">${icon.tick}</span><span class="nm">${esc(name)}</span>
-  <span class="sm">${size} ${size === 1 ? 'site' : 'sites'}</span>${icon.chev}</div>`;
-
-// A one-row window on a website whose top is `colour`: the row takes that colour
-// (Customize > Tab bar on websites > Match site).
-function win({ x, y, colour, title, letter, fav, other, url, body, nav }) {
-  const r = rowFor(colour);
-  return `<div class="win ui" style="left:${x}px; top:${y}px; background:${body}; color:${r.text}">
-    <div class="bar" style="background:${r.bar}">
-      <span class="tab" style="background:${r.pill}; color:${r.text}"><i class="fv" style="background:${fav}">${letter}</i>${esc(title)}<span class="x">${icon.close}</span></span>
-      <span class="tab" style="color:${r.text2}"><i class="fv" style="background:${r.faint}"></i>${esc(other)}</span>
-      <span class="ic" style="color:${r.text2}">${icon.plus}</span>
-      <span class="ic" style="color:${r.text2}">${icon.back}</span>
-      <span class="addr" style="background:${r.field}; color:${r.text2}">${icon.search}${esc(url)}</span>
-      <span class="ic" style="color:${r.faint}">${icon.fwd}</span>
-      <span class="ic" style="color:${r.text2}">${icon.menu}</span>
-      <span class="ic" style="color:${r.text2}">${icon.close}</span>
-    </div>
-    <div class="site-h" style="background:${r.bar}; color:${r.text}">${esc(title)}<span class="nav" style="color:${r.text2}">${nav.map(esc).join('<span></span>')}</span></div>
-    <div class="site-b bars">
-      <i style="width:58%; height:16px; margin-bottom:16px; background:${r.text}; opacity:.75"></i>
-      ${[92, 86, 95, 70, 0, 88, 93, 64].map((w) => (w ? `<i style="width:${w}%; background:${r.text}; opacity:.16"></i>` : '<i style="height:6px"></i>')).join('')}
-    </div>
-  </div>`;
+const art = (painting, position, inner) =>
+  `<div class="art"><img class="paint" src="${WALL(painting)}" style="object-position:${position}"><div class="wash"></div>${inner}</div>`;
+// Parts of a page, one under another, in a panel in the middle (or at left/top).
+function panel(parts, { pad = 14, gap = 12, scale = 1, left, top, colour } = {}) {
+  const w = Math.max(...parts.map((p) => p.w)) * scale + 2 * pad;
+  const h = parts.reduce((sum, p) => sum + p.h * scale, 0) + gap * (parts.length - 1) + 2 * pad;
+  return `<div class="panel" style="left:${left ?? (W - w) / 2}px; top:${top ?? (H - h) / 2}px; width:${w}px; height:${h}px; padding:${pad}px${colour ? `; background:${colour}` : ''}">
+    ${parts.map((p, i) => `<img src="${p.src}" style="width:${p.w * scale}px; height:${p.h * scale}px${i ? `; margin-top:${gap}px` : ''}">`).join('')}</div>`;
 }
-
-const PICTURES = {
-  block: {
-    alt: 'Mast\'s block panel over The Ninth Wave: lengths from 1 hour to Forever, the Block button, and a running block, "Blocked until 10:21 AM, 3:59:41 left"',
-    html: art('ninth-wave.jpg', 'center 55%', `
-      <div class="ui panel" style="left:89px; top:150px; width:660px">
-        <div class="row"><div class="seg"><span>1 hour</span><span class="on">4 hours</span><span>Today</span><span>1 week</span><span>1 month</span><span>Forever</span></div><span class="primary">Block</span></div>
-        <div class="row" style="margin-top:16px; justify-content:space-between"><div class="status"><i class="dot"></i>Blocked until 10:21 AM</div><span class="left">3:59:41 left</span></div>
-      </div>`),
-  },
-  youtube: {
-    alt: 'Mast\'s YouTube choices over Among the Sierra Nevada: Allow all, Block Shorts (picked), Allow music only, Block all; "Shorts blocked until 6:00 PM"',
-    html: art('sierra-nevada.jpg', 'center 60%', `
-      <div class="ui panel" style="left:69px; top:136px; width:700px; padding:14px">
-        <div class="yt"><div class="top">YouTube</div>
-          <div class="ytc"><span><i></i>Allow all</span><span class="on"><i></i>Block Shorts</span><span><i></i>Allow music only</span><span><i></i>Block all</span></div>
-          <div class="st">${icon.lock}Shorts blocked until 6:00 PM</div>
-        </div>
-      </div>`),
-  },
-  categories: {
-    alt: 'Mast\'s categories over Ulysses Deriding Polyphemus: social media, video, news and the rest, ticked or not, two lists of your own, and a new one being named',
-    html: art('ulysses.jpg', 'center 40%', `
-      <div class="ui panel" style="left:139px; top:40px; width:560px; padding:14px">
-        <div class="box"><div class="box-h"><b>Categories</b><span class="n">11 of 14</span><span class="pill"><span class="cb part">${icon.dash}</span>Select all</span></div>
-          <div class="rows">
-            ${cat(nameOf('social'), sizeOf('social'), 1)}${cat(nameOf('video'), sizeOf('video'), 1)}
-            ${cat(nameOf('news'), sizeOf('news'), 1)}${cat(nameOf('forums'), sizeOf('forums'), 1)}
-            ${cat(nameOf('shopping'), sizeOf('shopping'), 0)}${cat(nameOf('games'), sizeOf('games'), 1)}
-            ${cat(nameOf('sports'), sizeOf('sports'), 0)}${cat(nameOf('trading'), sizeOf('trading'), 1)}
-            ${cat('Group chats', 3, 1)}${cat('Hacker News', 1, 1)}
-          </div>
-          <div class="newcat">${icon.plus}<span class="v">Side projects</span></div>
-        </div>
-      </div>`),
-  },
-  'tab-bar': {
-    alt: 'Three Mast windows over Ulysses Deriding Polyphemus, each with its tab row in the colour of the website it shows: deep teal, indigo, and cream with dark text',
-    html: art('ulysses.jpg', '70% 45%', `
-      ${win({ x: 36, y: 28, colour: '#123a40', body: '#0f3136', title: 'Tidewater Docs', letter: 'T', fav: '#2a8a8a', other: 'Notes', url: 'tidewater.dev', nav: ['Guide', 'API', 'Blog'] })}
-      ${win({ x: 140, y: 106, colour: '#1f2752', body: '#191f45', title: 'Atlas Journal', letter: 'A', fav: '#5b67c9', other: 'Inbox', url: 'atlasjournal.org', nav: ['Essays', 'Archive', 'About'] })}
-      ${win({ x: 244, y: 184, colour: '#f2ece1', body: '#faf7f1', title: 'Field Notes', letter: 'F', fav: '#3d6b4f', other: 'Paper draft', url: 'fieldnotes.blog', nav: ['Posts', 'Tags', 'RSS'] })}
-    `),
-  },
-  privacy: {
-    alt: 'Google services Mast turns off, each struck through with its reason, over The Ninth Wave',
-    html: art('ninth-wave.jpg', 'right 30%', `
-      <div class="ui panel" style="left:69px; top:56px; width:700px; padding:6px 4px">
-        <div class="ledger">${turnedOff.filter(([name, why]) => name.length <= 30 && why.length <= 58).slice(0, 7)
-          .map(([name, why]) => `<div class="l"><span class="x">×</span><span class="f">${esc(name)}</span><span class="w">${esc(why)}</span></div>`).join('')}</div>
-      </div>`),
-  },
-};
+const win = (shot, left, top, width) => `<div class="win" style="left:${left}px; top:${top}px; width:${width}px"><img src="${shot.src}"></div>`;
 
 // ---------------------------------------------------------------------------------------
-// Rendering: headless Chromium through the DevTools protocol (Node's own WebSocket).
+// The pictures
 
-function findChrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  for (const bin of ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']) {
-    try { return execFileSync('which', [bin], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch {}
-  }
-  const pw = join(homedir(), '.cache/ms-playwright');
-  if (existsSync(pw)) {
-    for (const d of readdirSync(pw).filter((d) => d.startsWith('chromium')).sort().reverse()) {
-      for (const p of ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-linux/chrome', 'chrome-linux64/chrome']) {
-        if (existsSync(join(pw, d, p))) return join(pw, d, p);
+const OWN = [['Group chats', ['web.telegram.org', 'groups.google.com']], ['Rabbit holes', ['en.wikipedia.org', 'tvtropes.org']]];
+const NOTES = [
+  '# Reading room\n\n- [x] Return the atlas\n- [ ] Ask about the harbour plans',
+  '# Bread\n\nFold twice, rest an hour.',
+  `# Night paintings
+
+Things to look for, from *Shipping on the Clyde* on.
+
+- [x] Gaslight on **wet** stone
+- [x] One lit window
+- [ ] Somebody walking home
+
+> The street is the subject.
+
+1. Grimshaw
+2. Whistler
+3. Sloan`,
+];
+
+const PICTURES = {
+  containers: {
+    alt: 'Two Deck windows over The Boulevard Montmartre at Night, both on the same mail site: one signed in as June in the Personal container, one as the studio in the Work container, each container named beside the address',
+    async draw() {
+      const spaces = await b.open('chrome://deck/spaces#containers');
+      for (const [name, colour, keeps] of [['Personal', 0, 'keep'], ['Work', 3, 'keep']]) await b.say(spaces, 'containerNew', name, colour, keeps);
+      const ids = await until('the containers', () => b.evaluate(spaces, `new Promise((r) => { const old = window.mastSpaces;
+        window.mastSpaces = (s) => { window.mastSpaces = old; old(s); r(s.containers.length === 2 && s.containers.map((c) => c.id)); }; chrome.send('spacesGet'); })`));
+      const tab = async (i, site) => b.site(site, await b.opened(() => b.say(spaces, 'containerOpen', ids[i])));
+      const home = await tab(0, mail('June', 'june@lantern.example', [[34, 72], [48, 60], [28, 80], [41, 66], [36, 58]]));
+      const studio = await tab(1, mail('The studio', 'studio@lantern.example', [[52, 64], [30, 77], [44, 70], [38, 52], [47, 74]]));
+      await b.only(home, studio);
+      await b.front(home);
+      const one = await b.window(1420, 800);
+      await b.front(studio);
+      const two = await b.window(1420, 800);
+      return art('montmartre', 'center 60%', win(one, 32, 30, 610) + win(two, 196, 122, 610));
+    },
+  },
+  'tab-bar': {
+    alt: 'Three Deck windows over Nocturne: Blue and Silver, Chelsea, each with its tab row in the colour of the website it shows: deep teal, indigo, and cream with dark text',
+    async draw() {
+      const shots = [];
+      const tab = await b.site(SITES.tidewater);
+      const other = await b.site(SITES.harbour);
+      await b.only(tab, other);
+      for (const site of [SITES.tidewater, SITES.atlas, SITES.field]) {
+        await b.site(site, tab);
+        await b.front(tab);
+        shots.push(await b.window(1170, 660));
       }
+      return art('chelsea', 'center 45%', win(shots[0], 32, 26, 560) + win(shots[1], 138, 104, 560) + win(shots[2], 244, 182, 560));
+    },
+  },
+  tiles: {
+    alt: 'One Deck window over Starry Night Over the Rhône with four pages side by side in a grid, each with its name and an Untile button',
+    async draw() {
+      const tabs = [];
+      for (const site of [SITES.tidewater, SITES.atlas, SITES.harbour, SITES.field]) tabs.push(await b.site(site));
+      const spaces = await b.open('chrome://deck/spaces');
+      await b.say(spaces, 'tile', 'grid', [SITES.tidewater, SITES.atlas, SITES.harbour, SITES.field].map((s) => `https://${s.host}/`));
+      await sleep(1200);
+      await b.only(...tabs);
+      await b.front(tabs[0]);
+      const shot = await b.window(1500, 800);
+      return art('rhone', 'center 45%', win(shot, 64, 31, 710));
+    },
+  },
+  palette: {
+    alt: 'Deck\'s command palette over The Night Café: a search box with lists of open tabs, commands, closed tabs, bookmarks and history under it',
+    async draw() {
+      for (const site of [SITES.field, SITES.tidewater, SITES.atlas]) await b.site(site);
+      const start = await b.open('chrome://newtab');
+      await b.front(start);
+      await b.evaluate(start, `document.getElementById('find').click(); 0`);
+      const box = (await until('the palette', async () => (await b.pages()).find((t) => /\/palette/.test(t.url)))).targetId;
+      await sleep(600);
+      await b.evaluate(box, `(() => { const i = document.querySelector('input'); i.value = 'no'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await sleep(500);
+      const part = await b.part(box, 640, ['.top', '.foot'], { height: 344, front: false });
+      await b.evaluate(box, `chrome.send('paletteClose'); 0`).catch(() => {});
+      return art('night-cafe', 'center 40%', panel([part], { pad: 0 }));
+    },
+  },
+  downloads: {
+    alt: 'Deck\'s downloads over Port of London, Night: two files on their way, with their speed and the time left, and two finished',
+    async draw() {
+      const page = await b.open('chrome://deck/downloads');
+      for (const name of Object.keys(FILES)) {
+        await b.say(page, 'downloadNew', `http://archive.localhost/${name}`);
+        await sleep(700);
+      }
+      await sleep(6000);
+      const part = await b.part(page, 820, ['.box:has(#list)']);
+      return art('port-of-london', 'center 55%', panel([part], { scale: 0.9 }));
+    },
+  },
+  notes: {
+    alt: 'A note in Deck over McSorley\'s Bar: written in Markdown on the left, shown as it reads on the right',
+    async draw() {
+      const page = await b.open('chrome://deck/notes');
+      for (const text of NOTES) {
+        await b.say(page, 'notesNew');
+        await sleep(500);
+        await b.evaluate(page, `(() => { const w = document.getElementById('write'); w.value = ${JSON.stringify(text)}; w.dispatchEvent(new Event('input', { bubbles: true })); w.blur(); })()`);
+        await sleep(1100);
+      }
+      const part = await b.part(page, 1060, ['#ed'], { style: '.panes { flex: none !important; height: 330px !important } #ed { height: auto !important; min-height: 0 !important }' });
+      return art('mcsorleys', 'center 40%', panel([part], { scale: 0.9 }));
+    },
+  },
+  memory: {
+    alt: 'Deck\'s memory settings over A Bar at the Folies-Bergère: put a tab to sleep after 30 minutes, keep at most so many tabs awake, load a tab only when it is opened',
+    async draw() {
+      const page = await b.open('chrome://deck/spaces#memory');
+      const part = await b.part(page, 700, ['#memory .box:nth-of-type(1)']);
+      return art('folies-bergere', 'center 14%', panel([part], { top: 128 }));
+    },
+  },
+  paintings: {
+    alt: 'Deck\'s Customize over Shipping on the Clyde: the fifteen built-in paintings, and how often they take turns: never, daily, every 2 days or weekly',
+    async draw() {
+      const page = await b.open('chrome://newtab');
+      await b.evaluate(page, `document.getElementById('customize').click(); 0`);
+      const part = await b.part(page, 1000, ['#czPresets', '#czCredit', '#czRotate']);
+      const colour = await b.evaluate(page, `getComputedStyle(document.getElementById('czDialog')).backgroundColor`);
+      return art('clyde', 'center 40%', panel([part], { pad: 22, colour }));
+    },
+  },
+  workspaces: {
+    alt: 'Deck\'s workspaces over The Lone Tenement: Research, Writing, Home and Errands with how many tabs each holds, and the keys that switch between them',
+    async draw() {
+      let page = await b.open('chrome://deck/spaces#workspaces');
+      const state = () => b.evaluate(page, `new Promise((r) => { const old = window.mastSpaces; window.mastSpaces = (s) => { window.mastSpaces = old; old(s); r(s); }; chrome.send('spacesGet'); })`);
+      const names = [['Research', '\u{1F52D}'], ['Writing', '\u{270F}\u{FE0F}'], ['Home', '\u{1F33F}'], ['Errands', '\u{1F9FE}']];
+      for (const [i, [name]] of names.entries()) {
+        await b.say(page, 'workspaceNew', name);
+        await sleep(500);
+        for (let n = [3, 2, 1, 0][i]; n > 0; n--) await b.open('chrome://newtab');
+      }
+      const all = (await state()).workspaces;
+      for (const [i, w] of all.entries()) await b.say(page, 'workspaceEdit', w.id, w.name, names[i][1], [0, 3, 2, 5][i]);
+      await b.say(page, 'workspaceSwitch', all[0].id);
+      await sleep(700);
+      const part = await b.part(page, 700, ['#workspaces .box']);
+      return art('lone-tenement', 'center 45%', panel([part]));
+    },
+  },
+  privacy: {
+    alt: 'Google services Deck turns off, each struck through with its reason, over The Ninth Wave',
+    async draw() {
+      return art('ninth-wave', 'right 30%', `<div class="panel" style="left:69px; top:56px; width:700px; padding:6px 4px"><div class="ledger">${
+        turnedOff.filter(([name, why], i, all) => name.length <= 30 && why.length <= 58 && all.findIndex((o) => o[1] === why) === i).slice(0, 7)
+          .map(([name, why]) => `<div class="l"><span class="x">\u00d7</span><span class="f">${esc(name)}</span><span class="w">${esc(why)}</span></div>`).join('')}</div></div>`);
+    },
+  },
+  categories: {
+    alt: 'Deck\'s categories over The City from Greenwich Village: social media, video, news and the rest, ticked or not, two lists of your own, and a new one being named',
+    async draw() {
+      const page = await b.open('chrome://deck');
+      for (const [name, sites] of OWN) {
+        await b.say(page, 'createCategory', name);
+        await sleep(400);
+        for (const site of sites) {
+          await b.evaluate(page, `(() => { const i = document.querySelector('.addsite input'); i.value = ${JSON.stringify(site)}; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.addsite button').click(); })()`);
+          await sleep(300);
+        }
+        await b.evaluate(page, `document.querySelector('.sv .back').click(); 0`);
+        await sleep(300);
+      }
+      for (const off of ['shopping', 'sports', 'dating']) await b.evaluate(page, `document.querySelector('.tg[data-cat="${off}"]').click(); 0`);
+      await b.evaluate(page, `document.querySelector('.newcat, [data-act="newcat"]').click(); 0`);
+      await sleep(300);
+      await b.evaluate(page, `(() => { const i = document.querySelector('.bl-body input[data-newcat], .newcat input, input[data-k="newcat"]') || document.activeElement; i.value = 'Side projects'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      const part = await b.part(page, 700, ['.bl-body > .box']);
+      return art('greenwich-village', 'center 50%', panel([part], { scale: 0.92 }));
+    },
+  },
+  youtube: {
+    alt: 'Deck\'s YouTube choices over At the Moulin Rouge: Allow all, Block Shorts (picked), Allow music only, Block all, and "Shorts blocked until" with the time',
+    async draw() {
+      const page = await b.open('chrome://deck');
+      await b.evaluate(page, `document.querySelector('[data-yt="shorts"]').click(); 0`);
+      await sleep(400);
+      await b.say(page, 'block', ['shorts:youtube.com'], '4h');
+      await sleep(900);
+      const again = await b.open('chrome://deck');
+      const part = await b.part(again, 740, ['.yt']);
+      return art('moulin-rouge', 'center 45%', panel([part]));
+    },
+  },
+  block: {
+    alt: 'Deck\'s blocks over Reflections on the Thames, Westminster: lengths from 1 hour to Forever, the Block button, and a running block with the time left',
+    async draw() {
+      // The lengths and the Block button first, then the same place once the block runs.
+      const list = await b.open('chrome://deck');
+      await b.evaluate(list, `document.querySelector('[data-dur="4h"]').click(); 0`);
+      const free = await b.part(list, 700, ['.bl-app .action .row']);
+      await b.say(list, 'blockDistractions', '4h');
+      await sleep(900);
+      const page = await b.open('chrome://newtab');
+      const part = await b.part(page, 1000, ['#widgets .run'], { style: '#wall, #art { display: none !important } html, body { background: #070707 !important }' });
+      return art('thames', 'center 55%', panel([free, part], { pad: 20, gap: 22 }));
+    },
+  },
+};
+
+// The new tab page, whole: a few tabs, the saved sites and a block that runs, in a window of
+// 1920 x 1080 physical px. `flags` sets the scale: the screen's own, or 1. (No other: with a
+// forced scale the browser is told a wrong screen size, and the painting is sized to that.)
+const OPEN = [['https://en.wikipedia.org/wiki/Ulysses_pact', 'Wikipedia'], ['https://developer.mozilla.org/en-US/', 'MDN'],
+  ['https://www.gutenberg.org/', 'Project Gutenberg'], ['https://svelte.dev/', 'Svelte']];
+async function newTab(name, flags) {
+  const d = new Demo({ exe: EXE, profile: join(work, name), port: PORT + 1, logPrefix: join(work, name) });
+  try {
+    await d.start(flags);
+    const [welcome] = await d.pages();
+    const tabs = [];
+    for (const [url] of OPEN) tabs.push((await d.send('Target.createTarget', { url })).targetId);
+    // Their names and icons are what is needed, not all of each page.
+    for (const t of tabs) {
+      await d.front(t);
+      await until('an open site', async () => (await d.evaluate(t, 'document.readyState')) === 'complete', 12000).catch(() => {});
     }
+    await sleep(1500);
+    await d.closeTab(welcome.targetId);
+    const page = await d.open('chrome://newtab');
+    for (const [url, title] of OPEN) await d.say(page, 'desktopAdd', url, title);
+    await d.say(page, 'blockDistractions', '4h');
+    await d.front(page);
+    await sleep(2500);
+    await d.window(1920, 1080);
+    const { file } = await d.window(1920, 1080);
+    // Through a page of its own, as a JPEG and without the hairline round the window.
+    const html = join(work, `${name}.html`);
+    writeFileSync(html, `<!doctype html><style>body{margin:0;overflow:hidden}img{display:block;width:1924px;height:1084px;margin:-2px}</style><img src="${pathToFileURL(file).href}">`);
+    const canvas = await d.open(pathToFileURL(html).href);
+    const session = await d.session(canvas);
+    await d.send('Emulation.setDeviceMetricsOverride', { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false }, session);
+    await sleep(500);
+    const { data } = await d.send('Page.captureScreenshot', { format: 'jpeg', quality: 90 }, session);
+    saved(`${name}.jpg`, Buffer.from(data, 'base64'));
+  } finally {
+    await d.close().catch(() => {});
   }
-  throw new Error('No Chromium found: set $CHROME');
 }
 
-async function browser() {
-  const profile = mkdtempSync(join(tmpdir(), 'mast-readme-'));
-  const proc = spawn(findChrome(), ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--hide-scrollbars', '--allow-file-access-from-files', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const url = await new Promise((res, rej) => {
-    let err = '';
-    proc.stderr.on('data', (d) => { err += d; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) res(m[1]); });
-    proc.on('exit', () => rej(new Error('Chromium exited:\n' + err)));
-  });
-  const ws = new WebSocket(url);
-  await new Promise((res) => ws.addEventListener('open', res, { once: true }));
-  let id = 0;
-  const pending = new Map();
-  ws.addEventListener('message', (e) => {
-    const m = JSON.parse(e.data);
-    if (!pending.has(m.id)) return;
-    const { res, rej } = pending.get(m.id);
-    pending.delete(m.id);
-    m.error ? rej(new Error(m.error.message)) : res(m.result);
-  });
-  const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
-    pending.set(++id, { res, rej });
-    ws.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
-  const close = () => { ws.close(); proc.kill(); rmSync(profile, { recursive: true, force: true }); };
-  return { page, close, profile };
-}
+// ---------------------------------------------------------------------------------------
+// Taking them
 
-const only = process.argv.slice(2);
-const names = Object.keys(PICTURES).filter((n) => !only.length || only.includes(n));
-const { page, close, profile } = await browser();
+const wanted = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !(all[i - 1] || '').startsWith('--'));
+const names = Object.keys(PICTURES).filter((n) => !wanted.length || wanted.includes(n));
+const whole = !wanted.length || wanted.includes('newtab');
+const work = mkdtempSync(join(tmpdir(), 'deck-readme-'));
+if (!existsSync(EXE)) throw new Error(`No browser at ${EXE}: give --exe`);
+mkdirSync(OUT, { recursive: true });
+const saved = (name, bytes) => {
+  writeFileSync(join(OUT, name), bytes);
+  console.log(`.github/readme/${name}  ${Math.round(bytes.length / 1024)} KB`);
+};
+const files = await fileServer();
+const b = new Demo({ exe: EXE, profile: join(work, 'profile'), port: PORT, logPrefix: join(work, 'deck') });
 try {
-  mkdirSync(OUT, { recursive: true });
-  await page('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false });
-  await page('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
+  if (whole) for (const [name, flags] of [['newtab', []], ['newtab-1080p', ['--force-device-scale-factor=1']]]) await newTab(name, flags);
+  if (names.length) await b.start(['--force-device-scale-factor=1.5', '--window-size=1280,720',
+    `--host-resolver-rules=MAP archive.localhost:80 127.0.0.1:${files.address().port}`]);
   for (const name of names) {
-    const file = join(profile, `${name}.html`);
-    writeFileSync(file, `<!doctype html><meta charset="utf-8">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=block">
-<style>${CSS}</style>${PICTURES[name].html}`);
-    const href = pathToFileURL(file).href;
-    await page('Page.navigate', { url: href });
-    // Wait for this page (not the last one) to load, then for its fonts and pictures.
-    for (let i = 0; ; i++) {
-      const { result } = await page('Runtime.evaluate', { expression: `location.href === ${JSON.stringify(href)} && document.readyState === 'complete'` });
-      if (result.value) break;
-      if (i > 300) throw new Error(`${name}: the page never loaded`);
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    await page('Runtime.evaluate', { awaitPromise: true, expression: `document.fonts.ready
-      .then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))
-      .then(() => new Promise((r) => setTimeout(r, 150)))` });
-    const { data } = await page('Page.captureScreenshot', { format: 'webp', quality: 88 });
-    writeFileSync(join(OUT, `${name}.webp`), Buffer.from(data, 'base64'));
-    console.log(`.github/readme/${name}.webp  ${Math.round(Buffer.byteLength(data, 'base64') / 1024)} KB`);
+    const page = join(work, `${name}.html`);
+    writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${CSS}</style>${await PICTURES[name].draw()}`);
+    const canvas = await b.open('about:blank');
+    const session = await b.session(canvas);
+    await b.navigate(canvas, pathToFileURL(page).href);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 2, mobile: false }, session);
+    await b.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } }, session);
+    await b.evaluate(canvas, `Promise.all([...document.images].map((i) => i.decode())).then(() => new Promise((r) => setTimeout(r, 200)))`);
+    const { data } = await b.send('Page.captureScreenshot', { format: 'webp', quality: 90 }, session);
+    saved(`${name}.webp`, Buffer.from(data, 'base64'));
+    for (const t of await b.pages()) if (t.targetId !== canvas) await b.closeTab(t.targetId);
   }
 } finally {
-  close();
+  if (b.child) await b.close().catch(() => {});
+  files.close();
+  files.closeAllConnections();
+  if (!arg('keep')) rmSync(work, { recursive: true, force: true, maxRetries: 5 });
 }
-// Alt text for the README, kept here beside the pictures it describes.
-if (process.env.ALT) for (const n of names) console.log(`${n}: ${PICTURES[n].alt}`);

@@ -2,9 +2,14 @@
 # front (PrintWindow asks the window to draw itself, so it works for a window behind others).
 #   powershell -File capture-window.ps1 -ProcessId 1234 -Prefix C:\path\name
 # Writes name-1.png, name-2.png ... and prints each path.
+#   -Trim             leaves out the borders Windows adds around a window
+#   -Width -Height    gives the window this size first, in physical pixels, borders not counted
 param(
     [Parameter(Mandatory = $true)][int]$ProcessId,
-    [Parameter(Mandatory = $true)][string]$Prefix
+    [Parameter(Mandatory = $true)][string]$Prefix,
+    [switch]$Trim,
+    [int]$Width = 0,
+    [int]$Height = 0
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -22,6 +27,8 @@ public static class MastCapture {
     [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int w, int h, uint flags);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT rect, int size);
     public static List<IntPtr> WindowsOf(uint pid) {
         var found = new List<IntPtr>();
         EnumWindows((hwnd, l) => {
@@ -43,6 +50,15 @@ foreach ($hwnd in [MastCapture]::WindowsOf([uint32]$ProcessId)) {
     $w = $rect.Right - $rect.Left
     $h = $rect.Bottom - $rect.Top
     if ($w -lt 200 -or $h -lt 120) { continue }
+    # What is seen of the window: without the see-through borders it is resized by.
+    $seen = $rect
+    if ($Trim -or $Width) { [MastCapture]::DwmGetWindowAttribute($hwnd, 9, [ref]$seen, 16) | Out-Null }
+    if ($Width) {
+        # 0x14: keep its place among the other windows, don't make it the active one.
+        [MastCapture]::SetWindowPos($hwnd, [IntPtr]::Zero, $rect.Left, $rect.Top,
+            $Width + $w - ($seen.Right - $seen.Left), $Height + $h - ($seen.Bottom - $seen.Top), 0x14) | Out-Null
+        continue
+    }
     $bitmap = New-Object System.Drawing.Bitmap $w, $h
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $hdc = $graphics.GetHdc()
@@ -53,6 +69,12 @@ foreach ($hwnd in [MastCapture]::WindowsOf([uint32]$ProcessId)) {
     if ($ok) {
         $n++
         $file = "$Prefix-$n.png"
+        if ($Trim) {
+            $part = New-Object System.Drawing.Rectangle ($seen.Left - $rect.Left), ($seen.Top - $rect.Top), ($seen.Right - $seen.Left), ($seen.Bottom - $seen.Top)
+            $whole = $bitmap
+            $bitmap = $whole.Clone($part, $whole.PixelFormat)
+            $whole.Dispose()
+        }
         $bitmap.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
         Write-Output $file
     }

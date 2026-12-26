@@ -54,7 +54,7 @@ start themselves on `localhost`.
 | `measure.mjs` | Numbers, not checks: start time, a new tab, a page load, script speed (and Speedometer with `--speedometer`), memory with one tab and with thirty (awake, then asleep), the processor at rest, the command palette, how evenly a page scrolls, the size on the disk. One `.json` and one `.md` per run; `--compare a.json b.json` puts two builds side by side. Run it with nothing else busy |
 | `mast-test-lib.mjs` | Shared: start, quit and kill the browser, talk to it, wait for something, write the report |
 | `container-test-server.py` | A small site that shows who is signed in, for telling containers apart |
-| `capture-window.ps1` | A picture of each of the browser's windows, without bringing them to the front |
+| `capture-window.ps1` | A picture of each of the browser's windows, without bringing them to the front (the README's pictures, `tools/readme-images.mjs`, use it too) |
 | `press-button.ps1` | Presses a button of the browser's own window by its words (a bar's button, "Untile" on a tile), the way a screen reader does, or counts them. No mouse, nothing brought to the front |
 
 ## Writing a test for something new

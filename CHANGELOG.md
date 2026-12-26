@@ -1,6 +1,21 @@
 # Changelog
 
-What's new in each Mast release. Add a line under **Unreleased** as things land;
+## Deck 0.1.0 (Chromium 159.0.8154.58)
+
+The first release of Deck, for 64-bit Windows. Everything Mast does, and:
+
+- Containers, kept for good or until their tabs or Deck close, with a page that lists what each one holds.
+- Workspaces, tab stacks, and up to four pages tiled in one window: drag a tab onto the page to tile it, drag the line between two pages to resize them.
+- A command palette on Ctrl+E: tabs, commands, closed tabs, bookmarks and history.
+- Downloads in several parts, with a queue, a speed limit, and picking up after a lost connection or a restart.
+- Notes in Markdown, a reading list that keeps copies, RSS feeds, bookmarks with tags, and history by day, week and month.
+- Tabs that go to sleep, and tabs that come back after a crash, with a page that says what happened.
+- uBlock Origin, built in.
+- Twelve paintings of cities at night that take turns on the new tab page.
+
+# Mast's releases
+
+What Deck is built on, up to the point where it left. What's new in each Mast release. Add a line under **Unreleased** as things land;
 `./mast publish` puts that list in the GitHub release's notes, then files it under the
 release's version (docs/RELEASING.md).
 
